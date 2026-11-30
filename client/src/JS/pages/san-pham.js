@@ -35,6 +35,144 @@ export async function initProductManager() {
   const btnImportExcel = document.getElementById("btnImportExcel");
   const excelFileInput = document.getElementById("excelFileInput");
   const btnExportProductsCsv = document.getElementById("btnExportProductsCsv");
+  const btnDownloadProductTemplate = document.getElementById(
+    "btnDownloadProductTemplate",
+  );
+
+  if (btnDownloadProductTemplate) {
+    btnDownloadProductTemplate.onclick = async () => {
+      try {
+        btnDownloadProductTemplate.disabled = true;
+
+        // Lấy danh sách Mã danh mục & Mã NCC thật từ server để đưa vào file mẫu
+        const [catRes, supRes] = await Promise.allSettled([
+          axios.get(`${BASE_URL}/categories`),
+          axios.get(`${BASE_URL}/suppliers`),
+        ]);
+
+        const categories =
+          catRes.status === "fulfilled"
+            ? Array.isArray(catRes.value.data)
+              ? catRes.value.data
+              : catRes.value.data?.data || []
+            : [];
+        const suppliers =
+          supRes.status === "fulfilled"
+            ? Array.isArray(supRes.value.data)
+              ? supRes.value.data
+              : supRes.value.data?.data || []
+            : [];
+
+        const sampleCat =
+          categories[0]?.madanhmuc || categories[0]?.MaDanhMuc || "SmartPhone";
+        const sampleCat2 =
+          categories[1]?.madanhmuc || categories[1]?.MaDanhMuc || sampleCat;
+        const sampleSup =
+          suppliers[0]?.mancc || suppliers[0]?.MaNCC || "NCC01";
+
+        const ExcelJSModule = await import("exceljs");
+        const ExcelJS = ExcelJSModule.default || ExcelJSModule;
+        const workbook = new ExcelJS.Workbook();
+
+        // Sheet 1: Mẫu nhập sản phẩm chuẩn
+        const ws = workbook.addWorksheet("MauNhapSanPham");
+        ws.columns = [
+          { header: "MaSP", key: "MaSP", width: 18 },
+          { header: "TenSP", key: "TenSP", width: 32 },
+          { header: "MaDanhMuc", key: "MaDanhMuc", width: 16 },
+          { header: "MaNCC", key: "MaNCC", width: 14 },
+          { header: "GiaNhap", key: "GiaNhap", width: 15 },
+          { header: "GiaBan", key: "GiaBan", width: 15 },
+          { header: "SoLuongTon", key: "SoLuongTon", width: 14 },
+          { header: "DonViTinh", key: "DonViTinh", width: 12 },
+          { header: "MoTa", key: "MoTa", width: 38 },
+          { header: "HinhAnh", key: "HinhAnh", width: 32 },
+        ];
+
+        const headerRow = ws.getRow(1);
+        headerRow.font = { bold: true, color: { argb: "FFFFFFFF" } };
+        headerRow.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: "FFD70018" },
+        };
+        headerRow.alignment = { vertical: "middle", horizontal: "center" };
+
+        ws.addRow({
+          MaSP: "SP_MAU_01",
+          TenSP: "iPhone 16 Pro 256GB Chính Hãng",
+          MaDanhMuc: sampleCat,
+          MaNCC: sampleSup,
+          GiaNhap: 25000000,
+          GiaBan: 28990000,
+          SoLuongTon: 20,
+          DonViTinh: "Chiếc",
+          MoTa: "Hàng chính hãng VN/A, bảo hành 12 tháng",
+          HinhAnh: "",
+        });
+        ws.addRow({
+          MaSP: "SP_MAU_02",
+          TenSP: "Laptop Gaming HP Victus 16",
+          MaDanhMuc: sampleCat2,
+          MaNCC: sampleSup,
+          GiaNhap: 19500000,
+          GiaBan: 22990000,
+          SoLuongTon: 10,
+          DonViTinh: "Chiếc",
+          MoTa: "RAM 16GB, SSD 512GB, màn hình 144Hz",
+          HinhAnh: "",
+        });
+
+        // Sheet 2: Danh sách Mã danh mục & Mã NCC hợp lệ hiện có trong hệ thống
+        const refSheet = workbook.addWorksheet("MaThamChieu");
+        refSheet.columns = [
+          { header: "MaDanhMuc (Hợp lệ)", key: "MaDanhMuc", width: 22 },
+          { header: "TenDanhMuc", key: "TenDanhMuc", width: 28 },
+          { header: "", key: "Spacer", width: 4 },
+          { header: "MaNCC (Hợp lệ)", key: "MaNCC", width: 20 },
+          { header: "TenNCC", key: "TenNCC", width: 30 },
+        ];
+        const refHeader = refSheet.getRow(1);
+        refHeader.font = { bold: true, color: { argb: "FFFFFFFF" } };
+        refHeader.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: "FF1E293B" },
+        };
+
+        const maxLen = Math.max(categories.length, suppliers.length);
+        for (let i = 0; i < maxLen; i++) {
+          refSheet.addRow({
+            MaDanhMuc:
+              categories[i]?.madanhmuc || categories[i]?.MaDanhMuc || "",
+            TenDanhMuc:
+              categories[i]?.tendanhmuc || categories[i]?.TenDanhMuc || "",
+            Spacer: "",
+            MaNCC: suppliers[i]?.mancc || suppliers[i]?.MaNCC || "",
+            TenNCC: suppliers[i]?.tenncc || suppliers[i]?.TenNCC || "",
+          });
+        }
+
+        const buffer = await workbook.xlsx.writeBuffer();
+        const blob = new Blob([buffer], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "HPSTORE_MauNhapSanPham.xlsx";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        console.error("Lỗi tạo file Excel mẫu:", err);
+        Swal.fire("Lỗi", "Không thể tạo file Excel mẫu lúc này.", "error");
+      } finally {
+        btnDownloadProductTemplate.disabled = false;
+      }
+    };
+  }
 
   if (btnExportProductsCsv) {
     btnExportProductsCsv.onclick = async () => {

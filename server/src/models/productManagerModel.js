@@ -310,75 +310,131 @@ const productManagerModel = {
     }
   },
 
-  // Đồng bộ hàng loạt sản phẩm từ file Excel
+  // Đồng bộ hàng loạt sản phẩm từ file Excel (có đồng bộ bảng tonkho KHO_TONG & ảnh chính)
   bulkCreateOrUpdateProducts: async (productsList) => {
+    const pool = await poolPromise;
+    const client = await pool.connect();
+
+    const parseNumeric = (val) => {
+      if (typeof val === "number" && !Number.isNaN(val)) return val;
+      const cleaned = String(val ?? "")
+        .replace(/[^\d.-]/g, "")
+        .trim();
+      const num = parseFloat(cleaned);
+      return Number.isNaN(num) ? 0 : num;
+    };
+
     try {
-      const pool = await poolPromise;
+      await client.query("BEGIN");
       let successCount = 0;
 
       for (const item of productsList) {
-        const maSP = item.MaSP || item.masp;
-        const tenSP = item.TenSP || item.tensp;
-        const maDanhMuc = item.MaDanhMuc || item.madanhmuc;
-        const maNCC = item.MaNCC || item.mancc;
+        const maSP = String(item.MaSP ?? item.masp ?? "").trim();
+        const tenSP = String(item.TenSP ?? item.tensp ?? "").trim();
+        const maDanhMuc = String(
+          item.MaDanhMuc ?? item.madanhmuc ?? "",
+        ).trim();
+        const maNCC = String(item.MaNCC ?? item.mancc ?? "").trim();
 
         if (!maSP || !tenSP || !maDanhMuc || !maNCC) continue;
 
-        const checkQuery =
-          "SELECT COUNT(*)::int AS count FROM sanpham WHERE masp = $1";
-        const checkExist = await pool.query(checkQuery, [maSP]);
+        const checkExist = await client.query(
+          "SELECT COUNT(*)::int AS count FROM sanpham WHERE masp = $1",
+          [maSP],
+        );
         const isExist = checkExist.rows[0].count > 0;
 
-        const giaNhap = parseFloat(item.GiaNhap || item.gianhap) || 0;
-        const giaBan = parseFloat(item.GiaBan || item.giaban) || 0;
-        const soLuongTon = parseInt(item.SoLuongTon || item.soluongton) || 0;
-        const moTa = item.MoTa || item.mota || null;
-        const donViTinh = item.DonViTinh || item.donvitinh || null;
-        const hinhAnh = item.HinhAnh || item.hinhanh || null;
+        const giaNhap = parseNumeric(item.GiaNhap ?? item.gianhap);
+        const giaBan = parseNumeric(item.GiaBan ?? item.giaban);
+        const soLuongTon = Math.max(
+          0,
+          Math.floor(parseNumeric(item.SoLuongTon ?? item.soluongton)),
+        );
+        const moTa =
+          item.MoTa !== undefined || item.mota !== undefined
+            ? String(item.MoTa ?? item.mota ?? "").trim() || null
+            : null;
+        const donViTinh =
+          item.DonViTinh !== undefined || item.donvitinh !== undefined
+            ? String(item.DonViTinh ?? item.donvitinh ?? "").trim() || null
+            : null;
+        const hinhAnhRaw = String(item.HinhAnh ?? item.hinhanh ?? "").trim();
+        const hinhAnh = hinhAnhRaw || null;
 
         if (isExist) {
-          const updateQuery = `
-            UPDATE sanpham 
-            SET tensp = $1, gianhap = $2, giaban = $3, 
-                soluongton = $4, mota = $5, donvitinh = $6, 
-                madanhmuc = $7, mancc = $8, hinhanh = COALESCE($9, hinhanh)
-            WHERE masp = $10
-          `;
-          await pool.query(updateQuery, [
-            tenSP,
-            giaNhap,
-            giaBan,
-            soLuongTon,
-            moTa,
-            donViTinh,
-            maDanhMuc,
-            maNCC,
-            hinhAnh,
-            maSP,
-          ]);
+          await client.query(
+            `UPDATE sanpham 
+             SET tensp = $1, gianhap = $2, giaban = $3, 
+                 soluongton = $4, mota = $5, donvitinh = $6, 
+                 madanhmuc = $7, mancc = $8, hinhanh = COALESCE($9, hinhanh)
+             WHERE masp = $10`,
+            [
+              tenSP,
+              giaNhap,
+              giaBan,
+              soLuongTon,
+              moTa,
+              donViTinh,
+              maDanhMuc,
+              maNCC,
+              hinhAnh,
+              maSP,
+            ],
+          );
         } else {
-          const insertQuery = `
-            INSERT INTO sanpham (masp, tensp, gianhap, giaban, soluongton, mota, donvitinh, madanhmuc, mancc, hinhanh)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-          `;
-          await pool.query(insertQuery, [
-            maSP,
-            tenSP,
-            giaNhap,
-            giaBan,
-            soLuongTon,
-            moTa,
-            donViTinh,
-            maDanhMuc,
-            maNCC,
-            hinhAnh,
-          ]);
+          await client.query(
+            `INSERT INTO sanpham (masp, tensp, gianhap, giaban, soluongton, mota, donvitinh, madanhmuc, mancc, hinhanh)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+            [
+              maSP,
+              tenSP,
+              giaNhap,
+              giaBan,
+              soLuongTon,
+              moTa,
+              donViTinh,
+              maDanhMuc,
+              maNCC,
+              hinhAnh,
+            ],
+          );
         }
+
+        // Đồng bộ tồn kho thực tế vào bảng tonkho (KHO_TONG)
+        await client.query(
+          `INSERT INTO tonkho (makho, masp, soluongton, soluongtamgiu)
+           VALUES ('KHO_TONG', $1, $2, 0)
+           ON CONFLICT (makho, masp) DO UPDATE SET soluongton = EXCLUDED.soluongton`,
+          [maSP, soLuongTon],
+        );
+
+        // Đồng bộ ảnh đại diện chính vào hinhanh_sanpham nếu có URL ảnh
+        if (hinhAnh) {
+          const mainUpdate = await client.query(
+            `UPDATE hinhanh_sanpham
+             SET duongdan = $1
+             WHERE masp = $2 AND la_anh_chinh = true`,
+            [hinhAnh, maSP],
+          );
+          if (mainUpdate.rowCount === 0) {
+            await client.query(
+              `INSERT INTO hinhanh_sanpham (masp, duongdan, nhan, loaigoc, thutu, la_anh_chinh)
+               VALUES ($1, $2, 'Mặt trước', 'front', 0, true)`,
+              [maSP, hinhAnh],
+            );
+          }
+        }
+
         successCount++;
       }
+
+      await client.query("COMMIT");
       return successCount;
     } catch (error) {
+      await client.query("ROLLBACK");
       throw error;
+    } finally {
+      client.release();
     }
   },
 };
