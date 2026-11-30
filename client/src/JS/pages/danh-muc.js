@@ -43,47 +43,95 @@ export async function initCategoryManager() {
     }
   };
 
+  const escapeHtml = (val) =>
+    String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
+  const getCategoryVisual = (dm) => {
+    const key = `${dm.madanhmuc || ""} ${dm.tendanhmuc || ""}`.toLowerCase();
+    if (key.includes("phone") || key.includes("điện thoại") || key.includes("mobile")) {
+      return { icon: "fa-mobile-screen", bg: "#fff1f2", color: "#d70018" };
+    }
+    if (key.includes("laptop") || key.includes("macbook") || key.includes("máy tính")) {
+      return { icon: "fa-laptop", bg: "#eff6ff", color: "#2563eb" };
+    }
+    if (key.includes("head") || key.includes("tai nghe") || key.includes("âm thanh") || key.includes("audio")) {
+      return { icon: "fa-headphones-simple", bg: "#f5f3ff", color: "#7c3aed" };
+    }
+    if (key.includes("watch") || key.includes("đồng hồ")) {
+      return { icon: "fa-clock", bg: "#ecfdf5", color: "#059669" };
+    }
+    if (key.includes("tablet") || key.includes("ipad") || key.includes("máy tính bảng")) {
+      return { icon: "fa-tablet-screen-button", bg: "#ecfeff", color: "#0891b2" };
+    }
+    if (key.includes("accessor") || key.includes("phụ kiện") || key.includes("sạc") || key.includes("cáp")) {
+      return { icon: "fa-plug", bg: "#fffbeb", color: "#d97706" };
+    }
+    if (key.includes("game") || key.includes("pc") || key.includes("màn hình") || key.includes("tv")) {
+      return { icon: "fa-desktop", bg: "#eef2ff", color: "#4f46e5" };
+    }
+    return { icon: "fa-layer-group", bg: "#fff1f2", color: "#d70018" };
+  };
+
   const renderGrid = (data) => {
     if (!categoryGrid) return;
 
     if (data.length === 0) {
       categoryGrid.innerHTML = `
             <div class="col-12 text-center py-5">
-                <img src="https://cdn-icons-png.flaticon.com/512/7486/7486744.png" width="80" class="opacity-25 mb-3">
-                <p class="text-muted">Chưa có danh mục nào được tạo.</p>
+                <i class="fa-solid fa-layer-group text-muted opacity-25 mb-3" style="font-size: 3rem;"></i>
+                <p class="text-muted mb-0">Chưa có danh mục nào được tạo.</p>
             </div>`;
       return;
     }
 
     categoryGrid.innerHTML = data
-      .map(
-        (dm) => `
+      .map((dm) => {
+        const visual = getCategoryVisual(dm);
+        const safeId = escapeHtml(dm.madanhmuc);
+        const safeName = escapeHtml(dm.tendanhmuc);
+        const safeDesc = dm.mota
+          ? escapeHtml(dm.mota)
+          : '<span class="fst-italic opacity-75">Chưa có mô tả cho danh mục này.</span>';
+
+        return `
         <div class="col category-item">
-            <div class="card h-100 border-0 shadow-sm category-card">
-                <div class="card-body p-4 pb-2">
-                    <div class="category-icon-box bg-light text-primary rounded-3 d-flex align-items-center justify-content-center mb-3" style="width: 48px; height: 48px;">
-                        <i class="fa-solid fa-box-archive fs-4"></i>
+            <div class="card h-100 shadow-sm category-card">
+                <div class="card-body p-3 pb-2 d-flex flex-column">
+                    <div class="d-flex align-items-start justify-content-between gap-2 mb-3">
+                        <div class="category-icon-box" style="background: ${visual.bg}; color: ${visual.color};">
+                            <i class="fa-solid ${visual.icon} fs-5"></i>
+                        </div>
+                        <div class="d-flex align-items-center gap-1 flex-wrap justify-content-end">
+                            <span class="cat-id-pill fw-semibold">${safeId}</span>
+                            <button type="button" class="btn-copy-cat-id" data-copy-id="${safeId}" title="Sao chép mã danh mục (dùng khi nhập Excel)">
+                                <i class="fa-regular fa-copy"></i>
+                            </button>
+                        </div>
                     </div>
-                    <h5 class="fw-bold mb-1">${dm.tendanhmuc}</h5>
-                    <code class="text-uppercase small fw-bold mb-2 d-block text-muted">ID: ${dm.madanhmuc}</code>
-                    <p class="card-text text-muted small line-clamp-3">
-                        ${dm.mota || "<i>Không có mô tả cho danh mục này.</i>"}
+                    <h6 class="fw-bold text-dark mb-2 fs-6">${safeName}</h6>
+                    <p class="card-text text-muted small line-clamp-3 mb-0">
+                        ${safeDesc}
                     </p>
                 </div>
-                <div class="card-footer bg-transparent border-0 p-4 pt-2">
+                <div class="card-footer bg-transparent border-top border-light-subtle p-3 pt-2">
                     <div class="d-flex gap-2">
-                        <button class="btn btn-sm btn-outline-primary rounded-pill flex-fill btn-edit" data-id="${dm.madanhmuc}">
+                        <button class="btn btn-sm btn-outline-secondary rounded-pill flex-fill fw-medium btn-edit" data-id="${safeId}">
                             <i class="fa-regular fa-pen-to-square me-1"></i> Sửa
                         </button>
-                        <button class="btn btn-sm btn-outline-danger rounded-pill flex-fill btn-delete" data-id="${dm.madanhmuc}">
+                        <button class="btn btn-sm btn-outline-danger rounded-pill flex-fill fw-medium btn-delete" data-id="${safeId}">
                             <i class="fa-regular fa-trash-can me-1"></i> Xóa
                         </button>
                     </div>
                 </div>
             </div>
         </div>
-    `,
-      )
+    `;
+      })
       .join("");
   };
 
@@ -168,8 +216,25 @@ export async function initCategoryManager() {
     }
   };
 
-  // Xử lý Sự kiện Click (Sửa/Xóa) cho Card Grid
+  // Xử lý Sự kiện Click (Copy mã / Sửa / Xóa) cho Card Grid
   categoryGrid.onclick = async (e) => {
+    const btnCopy = e.target.closest(".btn-copy-cat-id");
+    if (btnCopy) {
+      e.preventDefault();
+      const code = btnCopy.getAttribute("data-copy-id") || "";
+      try {
+        await navigator.clipboard.writeText(code);
+        const orig = btnCopy.innerHTML;
+        btnCopy.innerHTML = '<i class="fa-solid fa-check text-success"></i>';
+        setTimeout(() => {
+          btnCopy.innerHTML = orig;
+        }, 1200);
+      } catch {
+        window.prompt("Sao chép mã danh mục:", code);
+      }
+      return;
+    }
+
     const btnEdit = e.target.closest(".btn-edit");
     const btnDelete = e.target.closest(".btn-delete");
 

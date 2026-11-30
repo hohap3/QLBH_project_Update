@@ -1,118 +1,103 @@
-<div class="container-fluid py-4 px-4">
-  <div class="row mb-4 align-items-center">
-    <div class="col">
-      <h2 class="fw-bold text-dark mb-1">Quản Lý Danh Mục</h2>
-      <p class="text-muted mb-0">
-        <i class="fa-solid fa-layer-group me-1"></i>
-        Có <span id="totalCategories" class="fw-bold text-primary">0</span> nhóm
-        sản phẩm trong hệ thống
-      </p>
-    </div>
-    <div class="col-auto">
+<div class="container-fluid px-3 px-md-4 py-3">
+  <!-- Thanh công cụ gọn gàng: Tìm kiếm + Đếm tổng + Nút Thêm -->
+  <div class="card border-0 shadow-sm mb-4" style="border-radius: 14px">
+    <div
+      class="card-body p-3 d-flex flex-wrap align-items-center justify-content-between gap-3"
+    >
+      <div class="d-flex flex-wrap align-items-center gap-3 flex-grow-1">
+        <div
+          class="input-group flex-grow-1"
+          style="
+            max-width: 380px;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid #e2e8f0;
+          "
+        >
+          <span class="input-group-text bg-white border-0 ps-3">
+            <i class="fa-solid fa-magnifying-glass text-muted"></i>
+          </span>
+          <input
+            type="text"
+            class="form-control border-0 py-2 shadow-none"
+            id="searchCategory"
+            placeholder="Tìm theo tên hoặc mã danh mục..."
+          />
+        </div>
+
+        <span
+          class="badge rounded-pill px-3 py-2 fw-semibold"
+          style="background: #fff1f2; color: #d70018; font-size: 13px"
+        >
+          <i class="fa-solid fa-layer-group me-1"></i>
+          <span id="totalCategories">0</span> danh mục
+        </span>
+      </div>
+
       <button
-        class="btn btn-primary px-4 py-2 shadow-sm rounded-pill"
+        type="button"
+        class="btn text-white px-4 py-2 fw-semibold shadow-sm"
         id="btnAddCategory"
+        style="
+          background: linear-gradient(135deg, #d70018 0%, #b30014 100%);
+          border: none;
+          border-radius: 10px;
+        "
       >
         <i class="fa-solid fa-plus me-2"></i>Thêm Danh Mục
       </button>
     </div>
   </div>
 
-  <div class="row mb-4">
-    <div class="col-md-5 col-lg-4">
-      <div class="input-group shadow-sm rounded-pill overflow-hidden">
-        <span class="input-group-text bg-white border-0 ps-4">
-          <i class="fa-solid fa-magnifying-glass text-muted"></i>
-        </span>
-        <input
-          type="text"
-          class="form-control border-0 py-2"
-          id="searchCategory"
-          placeholder="Tìm tên hoặc mã danh mục..."
-        />
-      </div>
-    </div>
-  </div>
-
+  <!-- Lưới thẻ danh mục -->
   <div
-    class="row row-cols-1 row-cols-md-2 row-cols-lg-3 row-cols-xl-4 g-4"
+    class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3"
     id="categoryGrid"
-  >
-    <div class="col">
-      <div class="card h-100 border-0 shadow-sm category-card">
-        <div class="card-body p-4 pb-2">
-          <div
-            class="category-icon-box bg-light text-primary rounded-3 d-flex align-items-center justify-content-center mb-3"
-            style="width: 48px; height: 48px"
-          >
-            <i class="fa-solid fa-box-archive fs-4"></i>
-          </div>
-          <h5 class="fw-bold mb-1">Tên Danh Mục</h5>
-          <code class="text-uppercase small fw-bold mb-3 d-block text-muted"
-            >ID: CATEGORY_ID</code
-          >
-          <p class="card-text text-muted small line-clamp-3">
-            Mô tả danh mục...
-          </p>
-        </div>
-        <div class="card-footer bg-transparent border-0 p-4 pt-0">
-          <div class="d-flex gap-2">
-            <button
-              class="btn btn-outline-primary btn-sm rounded-pill flex-fill btn-edit"
-              data-id="ID_HERE"
-            >
-              <i class="fa-regular fa-pen-to-square me-1"></i> Sửa
-            </button>
-            <button
-              class="btn btn-outline-danger btn-sm rounded-pill flex-fill btn-delete"
-              data-id="ID_HERE"
-            >
-              <i class="fa-regular fa-trash-can me-1"></i> Xóa
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-    <ul id="categoryPagination" class="pagination justify-content-center"></ul>
-  </div>
+  ></div>
 
+  <!-- Thanh phân trang đặt NGOÀI #categoryGrid để không bị ghi đè khi render -->
+  <div id="categoryPagination" class="d-flex justify-content-center mt-4"></div>
+
+  <!-- Modal Thêm / Sửa Danh Mục -->
   <div class="modal fade" id="categoryModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content border-0 shadow-lg">
-        <div class="modal-header border-0 pb-0">
-          <h5 class="modal-title fw-bold" id="modalTitle">Thêm Danh Mục Mới</h5>
+      <div class="modal-content border-0 shadow-lg" style="border-radius: 16px">
+        <div class="modal-header border-bottom px-4 py-3">
+          <h5 class="modal-title fw-bold text-dark" id="modalTitle">
+            Thêm Danh Mục Mới
+          </h5>
           <button
             type="button"
             class="btn-close"
             data-bs-dismiss="modal"
-            aria-label="Close"
+            aria-label="Đóng"
           ></button>
         </div>
         <form id="categoryForm">
           <div class="modal-body p-4">
             <div class="mb-3">
               <label class="form-label small fw-bold text-uppercase text-muted"
-                >Mã Danh Mục</label
+                >Mã Danh Mục <span class="text-danger">*</span></label
               >
               <input
                 type="text"
-                class="form-control bg-light border-0 py-2"
+                class="form-control py-2"
                 id="maDanhMuc"
                 name="MaDanhMuc"
-                placeholder="Ví dụ: HEADPHONE"
+                placeholder="Ví dụ: SmartPhone, Laptop, HeadPhone"
                 required
               />
             </div>
             <div class="mb-3">
               <label class="form-label small fw-bold text-uppercase text-muted"
-                >Tên Danh Mục</label
+                >Tên Danh Mục <span class="text-danger">*</span></label
               >
               <input
                 type="text"
-                class="form-control bg-light border-0 py-2"
+                class="form-control py-2"
                 id="tenDanhMuc"
                 name="TenDanhMuc"
-                placeholder="Ví dụ: Tai nghe Gaming"
+                placeholder="Ví dụ: Điện thoại thông minh"
                 required
               />
             </div>
@@ -121,15 +106,15 @@
                 >Mô Tả</label
               >
               <textarea
-                class="form-control bg-light border-0"
+                class="form-control"
                 id="moTaDanhMuc"
                 name="MoTa"
-                rows="4"
-                placeholder="Nhập mô tả ngắn về danh mục này..."
+                rows="3"
+                placeholder="Nhập mô tả ngắn về nhóm sản phẩm này..."
               ></textarea>
             </div>
           </div>
-          <div class="modal-footer border-0 p-4 pt-0">
+          <div class="modal-footer border-top px-4 py-3">
             <button
               type="button"
               class="btn btn-light rounded-pill px-4"
@@ -137,8 +122,12 @@
             >
               Hủy
             </button>
-            <button type="submit" class="btn btn-primary rounded-pill px-4">
-              Lưu Dữ Liệu
+            <button
+              type="submit"
+              class="btn text-white rounded-pill px-4 fw-semibold"
+              style="background: #d70018; border: none"
+            >
+              <i class="fa-solid fa-floppy-disk me-1"></i> Lưu Dữ Liệu
             </button>
           </div>
         </form>
