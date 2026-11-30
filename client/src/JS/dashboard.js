@@ -104,11 +104,78 @@ const pageUrls = {
   "quanly-khohang": "/src/pages/quanly-khohang.html",
 };
 
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+
+const PAGE_TITLES = {
+  "tong-quan": "Tổng quan Dashboard",
+  "san-pham": "Quản lý sản phẩm",
+  "don-hang": "Quản lý đơn hàng",
+  "khach-hang": "Quản lý khách hàng",
+  "cai-dat": "Cài đặt hệ thống",
+  "update-pass": "Đổi mật khẩu",
+  "nha-cung-cap": "Quản lý nhà cung cấp",
+  "danh-muc": "Quản lý danh mục",
+  "quanly-nhanvien": "Quản lý nhân viên",
+  "quanly-khohang": "Quản lý kho hàng",
+};
+
+// Cập nhật badge đếm số đơn "Chờ xử lý" trên thanh điều hướng
+async function refreshPendingOrdersBadge() {
+  try {
+    const token = localStorage.getItem("token") || "";
+    const headers = token ? { Authorization: `Bearer ${token}` } : {};
+    const res = await axios.get(`${API_BASE}/orders`, { headers, timeout: 10000 });
+    const list = Array.isArray(res.data) ? res.data : res.data?.data || [];
+    const pendingCount = list.filter((o) => {
+      const st = String(o.trangthai || o.TrangThai || "").trim().toLowerCase();
+      return st === "chờ xử lý" || st === "cho_xu_ly" || st === "pending";
+    }).length;
+
+    document.querySelectorAll(".nav-pending-orders-badge").forEach((el) => {
+      if (pendingCount > 0) {
+        el.textContent = pendingCount > 99 ? "99+" : String(pendingCount);
+        el.classList.remove("d-none");
+      } else {
+        el.textContent = "0";
+        el.classList.add("d-none");
+      }
+    });
+  } catch {
+    // Im lặng nếu chưa tải được để không làm phiền UX
+  }
+}
+
+async function handleAdminLogout() {
+  const result = await Swal.fire({
+    icon: "question",
+    title: "Đăng xuất khỏi quản trị?",
+    text: "Bạn sẽ cần đăng nhập lại để truy cập trang quản trị HP STORE.",
+    showCancelButton: true,
+    confirmButtonColor: "#d70018",
+    cancelButtonColor: "#64748b",
+    confirmButtonText: "Đăng xuất",
+    cancelButtonText: "Ở lại",
+  });
+  if (result.isConfirmed) {
+    localStorage.removeItem("hpstore_user");
+    localStorage.removeItem("user");
+    localStorage.removeItem("token");
+    localStorage.removeItem("current_admin_page");
+    window.location.href = "/src/pages/login.html";
+  }
+}
+
 // 2. Hàm chuyển trang sử dụng Fetch API
 window.switchPage = switchPage;
 async function switchPage(pageKey, title) {
   const contentArea = document.getElementById("dynamic-content");
   const pageUrl = pageUrls[pageKey] || `/src/pages/${pageKey}.html`;
+
+  // Chỉ hiển thị thanh lọc toàn cục (#globalFilterBar) ở trang Tổng quan
+  const filterBar = document.getElementById("globalFilterBar");
+  if (filterBar) {
+    filterBar.classList.toggle("d-none", pageKey !== "tong-quan");
+  }
 
   try {
     const response = await fetch(pageUrl);
@@ -117,6 +184,7 @@ async function switchPage(pageKey, title) {
     const html = await response.text();
     contentArea.innerHTML = html;
     localStorage.setItem("current_admin_page", pageKey);
+    refreshPendingOrdersBadge();
 
     // KÍCH HOẠT LOGIC JS RIÊNG CHO TỪNG TRANG (Import động an toàn)
     switch (pageKey) {
@@ -207,7 +275,7 @@ function highlightMenuLink(pageKey) {
       const toggle = parentDropdown.querySelector(".dropdown-toggle");
       if (toggle) toggle.classList.add("active");
     }
-    const title = targetLink.innerText.trim();
+    const title = PAGE_TITLES[pageKey] || targetLink.innerText.trim();
     const titleEl = document.getElementById("pageTitleDisplay");
     if (titleEl) titleEl.innerText = title;
   }
@@ -215,6 +283,14 @@ function highlightMenuLink(pageKey) {
 
 // 5. GLOBAL EVENT DELEGATION: BẮT SỰ KIỆN CLICK TOPBAR 100% TIN CẬY KHÔNG XUNG ĐỘT
 document.addEventListener("click", (e) => {
+  // 0. Đăng xuất nhanh
+  const logoutBtn = e.target.closest(".btn-admin-logout");
+  if (logoutBtn) {
+    e.preventDefault();
+    closeAllDropdowns();
+    handleAdminLogout();
+    return;
+  }
   // A. Toggle Dropdown Menu
   const toggle = e.target.closest(".dropdown-toggle");
   if (toggle) {

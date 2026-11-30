@@ -7,36 +7,128 @@ document.addEventListener("DOMContentLoaded", () => {
   checkAuth(["Manager", "ADMIN", "Employee", "STAFF"]);
 });
 
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+
+function getBranchLabel(branchCode) {
+  const code = String(branchCode || "").toUpperCase();
+  if (code === "CN_1") return "CN1 TP.HCM";
+  if (code === "CN_2") return "CN2 Hà Nội";
+  if (code === "CN_CHINH") return "Kho Tổng";
+  return branchCode || "Toàn hệ thống";
+}
+
 /**
- * Cập nhật thông tin tài khoản nhân viên lên thanh Sidebar
+ * Cập nhật thông tin tài khoản nhân viên lên thanh Sidebar & Mobile drawer
  */
 function updateUserSection() {
   const userSection = document.querySelector(".user-section");
-  if (!userSection) return;
+  const raw =
+    localStorage.getItem("hpstore_user") || localStorage.getItem("user");
+  if (!raw) return;
 
-  // Lấy thông tin user đăng nhập được lưu trữ từ hệ thống HP STORE
-  // Cấu trúc dự kiến: { HoTen: "Nguyễn Văn A", Email: "employee@hpstore.vn" }
-  const userData = JSON.parse(localStorage.getItem("hpstore_user"));
+  try {
+    const userData = JSON.parse(raw);
+    if (!userData) return;
 
-  if (userData) {
-    const avatarEl = userSection.querySelector(".user-avatar");
-    const nameEl = userSection.querySelector(".user-name");
-    const emailEl = userSection.querySelector(".user-email");
+    const displayName =
+      userData.fullName ||
+      userData.name ||
+      userData.HoTen ||
+      userData.username ||
+      "Nhân viên";
+    const displayEmail =
+      userData.email ||
+      (userData.username
+        ? `${userData.username}@hpstore.vn`
+        : "employee@hpstore.vn");
 
-    // Hiển thị Họ tên và Email thực tế của nhân viên
-    if (nameEl) nameEl.innerText = userData.name || "Nhân viên";
-    if (emailEl) emailEl.innerText = userData.username || "employee@hpstore.vn";
+    if (userSection) {
+      const avatarEl = userSection.querySelector(".user-avatar");
+      const nameEl = userSection.querySelector(".user-name");
+      const emailEl = userSection.querySelector(".user-email");
 
-    // Tự động tạo ký tự Avatar từ họ tên (Ví dụ: "Nguyễn Văn Đạt" -> "NV" hoặc "ĐA")
-    if (avatarEl && userData.HoTen) {
-      const initials = userData.HoTen.split(" ")
-        .filter((n) => n.length > 0)
-        .map((n) => n[0])
-        .join("")
-        .toUpperCase()
-        .substring(0, 2);
-      avatarEl.innerText = initials;
+      if (nameEl) nameEl.innerText = displayName;
+      if (emailEl) emailEl.innerText = displayEmail;
+
+      if (avatarEl) {
+        const initials = displayName
+          .trim()
+          .split(/\s+/)
+          .filter((n) => n.length > 0)
+          .map((n) => n[0])
+          .join("")
+          .toUpperCase()
+          .substring(0, 2);
+        avatarEl.innerText = initials || "NV";
+      }
     }
+
+    const roleUpper = String(
+      userData.role || userData.mavaitro || "STAFF",
+    ).toUpperCase();
+    const branchLabel = getBranchLabel(userData.machinhanh);
+    const badgeText =
+      roleUpper === "MANAGER"
+        ? `🏢 Quản lý · ${branchLabel}`
+        : roleUpper === "ADMIN"
+          ? `👑 Admin · ${branchLabel}`
+          : `💼 Nhân viên · ${branchLabel}`;
+
+    document.querySelectorAll(".emp-branch-badge").forEach((el) => {
+      el.textContent = badgeText;
+    });
+  } catch (e) {
+    console.error("Lỗi đọc thông tin nhân viên:", e);
+  }
+}
+
+async function refreshStaffPendingOrdersBadge() {
+  try {
+    const token = localStorage.getItem("token") || "";
+    const headers = token ? { Authorization: `Bearer ${token}` } : {};
+    const res = await axios.get(`${API_BASE}/orders`, {
+      headers,
+      timeout: 10000,
+    });
+    const list = Array.isArray(res.data) ? res.data : res.data?.data || [];
+    const pendingCount = list.filter((o) => {
+      const st = String(o.trangthai || o.TrangThai || "")
+        .trim()
+        .toLowerCase();
+      return st === "chờ xử lý" || st === "cho_xu_ly" || st === "pending";
+    }).length;
+
+    document.querySelectorAll(".staff-pending-orders-badge").forEach((el) => {
+      if (pendingCount > 0) {
+        el.textContent = pendingCount > 99 ? "99+" : String(pendingCount);
+        el.classList.remove("d-none");
+      } else {
+        el.textContent = "0";
+        el.classList.add("d-none");
+      }
+    });
+  } catch {
+    // Im lặng khi chưa tải được
+  }
+}
+
+async function handleStaffLogout() {
+  const result = await Swal.fire({
+    icon: "question",
+    title: "Đăng xuất khỏi hệ thống?",
+    text: "Bạn sẽ cần đăng nhập lại để tiếp tục làm việc tại HP STORE.",
+    showCancelButton: true,
+    confirmButtonColor: "#d70018",
+    cancelButtonColor: "#64748b",
+    confirmButtonText: "Đăng xuất",
+    cancelButtonText: "Ở lại",
+  });
+  if (result.isConfirmed) {
+    localStorage.removeItem("hpstore_user");
+    localStorage.removeItem("user");
+    localStorage.removeItem("token");
+    localStorage.removeItem("current_employee_page");
+    window.location.href = "/src/pages/login.html";
   }
 }
 
@@ -73,6 +165,7 @@ async function switchPage(pageKey, title) {
 
     // Lưu lại trang hiện tại của nhân viên để không bị mất khi F5 (Refresh)
     localStorage.setItem("current_employee_page", pageKey);
+    refreshStaffPendingOrdersBadge();
 
     // KÍCH HOẠT LOGIC JAVASCRIPT RIÊNG CHO TỪNG PHÂN HỆ
     switch (pageKey) {
@@ -123,39 +216,39 @@ async function switchPage(pageKey, title) {
 
 // 3. Khởi chạy và lắng nghe sự kiện chuyển đổi giao diện công việc
 document.addEventListener("DOMContentLoaded", () => {
-  const menuLinks = document.querySelectorAll("#sidebarMenu .nav-link");
-  const clearActiveClasses = () =>
-    menuLinks.forEach((l) => l.classList.remove("active"));
+  const menuLinks = document.querySelectorAll(".staff-menu-link");
+  const setActivePageLinks = (pageKey) => {
+    menuLinks.forEach((l) => {
+      l.classList.toggle("active", l.getAttribute("data-page") === pageKey);
+    });
+  };
 
   // Gắn thông tin nhân viên đăng nhập lên giao diện
   updateUserSection();
+  refreshStaffPendingOrdersBadge();
 
-  // Bắt sự kiện click chuột trên thanh điều hướng Sidebar
+  // Bắt sự kiện click chuột trên thanh điều hướng Sidebar (cả Desktop & Mobile)
   menuLinks.forEach((link) => {
     link.addEventListener("click", (e) => {
       e.preventDefault();
-      clearActiveClasses();
-      link.classList.add("active");
-      switchPage(link.getAttribute("data-page"), link.innerText.trim());
+      const pageKey = link.getAttribute("data-page");
+      if (!pageKey) return;
+      setActivePageLinks(pageKey);
+      switchPage(pageKey, link.innerText.trim());
+    });
+  });
+
+  // Bắt sự kiện đăng xuất
+  document.querySelectorAll(".btn-staff-logout").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      handleStaffLogout();
     });
   });
 
   // Khôi phục lại trang làm việc trước đó khi tải lại trình duyệt (Mặc định ban đầu là: san-pham)
   const lastPage = localStorage.getItem("current_employee_page") || "san-pham";
-  const activeLink = document.querySelector(
-    `#sidebarMenu .nav-link[data-page="${lastPage}"]`,
-  );
-
-  clearActiveClasses();
-  if (activeLink) {
-    activeLink.classList.add("active");
-    switchPage(lastPage, activeLink.innerText.trim());
-  } else {
-    // Dự phòng nếu không tìm thấy cấu hình cũ
-    const defaultLink = document.querySelector(
-      `#sidebarMenu .nav-link[data-page="san-pham"]`,
-    );
-    if (defaultLink) defaultLink.classList.add("active");
-    switchPage("san-pham", "Quản lý sản phẩm");
-  }
+  const initialPage = pageUrls[lastPage] ? lastPage : "san-pham";
+  setActivePageLinks(initialPage);
+  switchPage(initialPage, initialPage);
 });

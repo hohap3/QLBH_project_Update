@@ -147,38 +147,37 @@ async function autofillUserInfo() {
 
           document.getElementById("checkout-street").value = streetText;
 
-          // Khớp chọn Tỉnh/Thành
+          // Khớp chọn Tỉnh/Thành -> await load Huyện -> await load Xã (không dùng setTimeout cứng)
           const provinceSel = document.getElementById("checkout-province");
+          const districtSel = document.getElementById("checkout-district");
+          const wardSel = document.getElementById("checkout-ward");
+
           for (let i = 0; i < provinceSel.options.length; i++) {
             if (provinceSel.options[i].text === provinceText) {
               provinceSel.selectedIndex = i;
-              provinceSel.dispatchEvent(new Event("change")); // Kích hoạt sự kiện để load danh sách Huyện
+              await loadDistrictsByProvince(provinceSel.value);
               break;
             }
           }
 
-          // Đợi API nạp danh sách Huyện rồi tiếp tục khớp dữ liệu
-          setTimeout(async () => {
-            const districtSel = document.getElementById("checkout-district");
+          if (districtSel && !districtSel.disabled) {
             for (let i = 0; i < districtSel.options.length; i++) {
               if (districtSel.options[i].text === districtText) {
                 districtSel.selectedIndex = i;
-                districtSel.dispatchEvent(new Event("change")); // Kích hoạt sự kiện để load danh sách Xã
+                await loadWardsByDistrict(districtSel.value);
                 break;
               }
             }
+          }
 
-            // Đợi API nạp danh sách Xã rồi khớp nốt giá trị cuối cùng
-            setTimeout(() => {
-              const wardSel = document.getElementById("checkout-ward");
-              for (let i = 0; i < wardSel.options.length; i++) {
-                if (wardSel.options[i].text === wardText) {
-                  wardSel.selectedIndex = i;
-                  break;
-                }
+          if (wardSel && !wardSel.disabled) {
+            for (let i = 0; i < wardSel.options.length; i++) {
+              if (wardSel.options[i].text === wardText) {
+                wardSel.selectedIndex = i;
+                break;
               }
-            }, 600);
-          }, 600);
+            }
+          }
         } else {
           // Fallback nếu địa chỉ cũ lưu tự do thì đẩy hết vào ô số nhà
           document.getElementById("checkout-street").value = rawAddress;
@@ -207,20 +206,67 @@ async function autofillUserInfo() {
   }
 }
 
+async function loadDistrictsByProvince(provinceCode) {
+  const districtSel = document.getElementById("checkout-district");
+  const wardSel = document.getElementById("checkout-ward");
+  if (!districtSel || !wardSel) return;
+
+  districtSel.innerHTML = '<option value="">-- Chọn Quận/Huyện --</option>';
+  wardSel.innerHTML = '<option value="">-- Chọn Phường/Xã --</option>';
+  districtSel.disabled = true;
+  wardSel.disabled = true;
+
+  if (!provinceCode) return;
+
+  try {
+    const dRes = await axios.get(
+      `https://provinces.open-api.vn/api/p/${provinceCode}?depth=2`,
+    );
+    (dRes.data?.districts || []).forEach((d) => {
+      districtSel.options[districtSel.options.length] = new Option(
+        d.name,
+        d.code,
+      );
+    });
+    districtSel.disabled = false;
+  } catch (err) {
+    console.error("Không thể tải danh sách Quận/Huyện:", err);
+  }
+}
+
+async function loadWardsByDistrict(districtCode) {
+  const wardSel = document.getElementById("checkout-ward");
+  if (!wardSel) return;
+
+  wardSel.innerHTML = '<option value="">-- Chọn Phường/Xã --</option>';
+  wardSel.disabled = true;
+
+  if (!districtCode) return;
+
+  try {
+    const wRes = await axios.get(
+      `https://provinces.open-api.vn/api/d/${districtCode}?depth=2`,
+    );
+    (wRes.data?.wards || []).forEach((w) => {
+      wardSel.options[wardSel.options.length] = new Option(w.name, w.code);
+    });
+    wardSel.disabled = false;
+  } catch (err) {
+    console.error("Không thể tải danh sách Phường/Xã:", err);
+  }
+}
+
 // 🟢 HÀM KHỞI TẠO ĐỊA CHỈ 3 CẤP TỪ API PUBLIC
 async function initLocationDropdowns() {
   const provinceSel = document.getElementById("checkout-province");
   const districtSel = document.getElementById("checkout-district");
-  const wardSel = document.getElementById("checkout-ward");
 
   if (!provinceSel) return;
 
   try {
-    // Đảm bảo trạng thái ban đầu sạch sẽ
     provinceSel.innerHTML =
       '<option value="">-- Chọn Tỉnh/Thành phố --</option>';
 
-    // 1. Tải danh sách Tỉnh/Thành phố (dùng API public không cần Token)
     const res = await axios.get("https://provinces.open-api.vn/api/p/");
     res.data.forEach((p) => {
       provinceSel.options[provinceSel.options.length] = new Option(
@@ -229,41 +275,12 @@ async function initLocationDropdowns() {
       );
     });
 
-    // 2. Lắng nghe thay đổi ở ô Tỉnh -> Tải Huyện
-    provinceSel.addEventListener("change", async () => {
-      districtSel.innerHTML = '<option value="">-- Chọn Quận/Huyện --</option>';
-      wardSel.innerHTML = '<option value="">-- Chọn Phường/Xã --</option>';
-      districtSel.disabled = true;
-      wardSel.disabled = true;
-
-      if (provinceSel.value) {
-        const dRes = await axios.get(
-          `https://provinces.open-api.vn/api/p/${provinceSel.value}?depth=2`,
-        );
-        dRes.data.districts.forEach((d) => {
-          districtSel.options[districtSel.options.length] = new Option(
-            d.name,
-            d.code,
-          );
-        });
-        districtSel.disabled = false;
-      }
+    provinceSel.addEventListener("change", () => {
+      loadDistrictsByProvince(provinceSel.value);
     });
 
-    // 3. Lắng nghe thay đổi ở ô Huyện -> Tải Xã
-    districtSel.addEventListener("change", async () => {
-      wardSel.innerHTML = '<option value="">-- Chọn Phường/Xã --</option>';
-      wardSel.disabled = true;
-
-      if (districtSel.value) {
-        const wRes = await axios.get(
-          `https://provinces.open-api.vn/api/d/${districtSel.value}?depth=2`,
-        );
-        wRes.data.wards.forEach((w) => {
-          wardSel.options[wardSel.options.length] = new Option(w.name, w.code);
-        });
-        wardSel.disabled = false;
-      }
+    districtSel.addEventListener("change", () => {
+      loadWardsByDistrict(districtSel.value);
     });
   } catch (error) {
     console.error("Không thể tải API địa chính:", error);
@@ -507,32 +524,105 @@ async function handleCheckoutSubmit(e) {
         methodCheck === "BANK_TRANSFER" ||
         methodCheck === "CHUYENKHOAN"
       ) {
-        const memo = `HPSTORE DH${createdOrderId}`;
+        const orderCodeClean = String(createdOrderId || "").trim();
+        const memo = orderCodeClean.toUpperCase().startsWith("DH")
+          ? `HPSTORE ${orderCodeClean}`
+          : `HPSTORE DH${orderCodeClean}`;
         const qrUrl = `https://img.vietqr.io/image/${BANK_CONFIG.bankId}-${BANK_CONFIG.accountNo}-compact2.jpg?amount=${serverTotalMoney}&addInfo=${encodeURIComponent(memo)}&accountName=${encodeURIComponent(BANK_CONFIG.accountName)}`;
 
         Swal.fire({
           title: "Thanh Toán Chuyển Khoản QR",
+          width: 480,
           html: `
             <div class="text-center">
-              <p class="text-muted small mb-2">Vui lòng quét mã QR dưới đây bằng ứng dụng Ngân hàng để thanh toán.</p>
-              <div class="p-2 border rounded bg-light d-inline-block mb-3">
-                <img src="${qrUrl}" alt="Mã QR Thanh Toán" style="max-width: 240px; width: 100%; height: auto;">
+              <p class="text-muted small mb-2">Quét mã QR bằng ứng dụng Ngân hàng hoặc sao chép thông tin bên dưới.</p>
+              <div class="p-2 border rounded-3 bg-light d-inline-block mb-2">
+                <img id="qrPaymentImg" src="${qrUrl}" alt="Mã QR Thanh Toán" style="max-width: 230px; width: 100%; height: auto; border-radius: 8px;">
               </div>
-              <div class="text-start px-3 py-2 border rounded bg-light" style="font-size: 0.9rem;">
-                <div class="mb-1"><b>Ngân hàng:</b> ${BANK_CONFIG.bankId.toUpperCase()}</div>
-                <div class="mb-1"><b>Số tài khoản:</b> <span class="text-primary fw-bold">${BANK_CONFIG.accountNo}</span></div>
-                <div class="mb-1"><b>Số tiền:</b> <span class="text-danger fw-bold">${serverTotalMoney.toLocaleString("vi-VN")} đ</span></div>
-                <div><b>Nội dung chuyển:</b> <span class="text-success fw-bold">${memo}</span></div>
+              <div class="mb-3">
+                <button type="button" id="btnDownloadQr" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
+                  <i class="fa-solid fa-download me-1"></i> Tải mã QR về máy
+                </button>
               </div>
-              <p class="text-warning small mt-2 mb-0"><i class="fa fa-info-circle"></i> Hệ thống sẽ duyệt đơn tự động khi nhận được tiền.</p>
+              <div class="text-start px-3 py-2 border rounded-3 bg-light" style="font-size: 0.88rem;">
+                <div class="d-flex justify-content-between align-items-center py-1 border-bottom">
+                  <span><b>Ngân hàng:</b> ${BANK_CONFIG.bankId.toUpperCase()} (${BANK_CONFIG.accountName})</span>
+                </div>
+                <div class="d-flex justify-content-between align-items-center py-1 border-bottom">
+                  <span><b>Số tài khoản:</b> <span class="text-primary fw-bold">${BANK_CONFIG.accountNo}</span></span>
+                  <button type="button" class="btn btn-sm btn-light border px-2 py-0 qr-copy-btn" data-copy="${BANK_CONFIG.accountNo}" title="Sao chép số tài khoản">
+                    <i class="fa-regular fa-copy"></i> Copy
+                  </button>
+                </div>
+                <div class="d-flex justify-content-between align-items-center py-1 border-bottom">
+                  <span><b>Số tiền:</b> <span class="text-danger fw-bold">${serverTotalMoney.toLocaleString("vi-VN")} đ</span></span>
+                  <button type="button" class="btn btn-sm btn-light border px-2 py-0 qr-copy-btn" data-copy="${serverTotalMoney}" title="Sao chép số tiền">
+                    <i class="fa-regular fa-copy"></i> Copy
+                  </button>
+                </div>
+                <div class="d-flex justify-content-between align-items-center pt-1">
+                  <span><b>Nội dung CK:</b> <span class="text-success fw-bold">${memo}</span></span>
+                  <button type="button" class="btn btn-sm btn-light border px-2 py-0 qr-copy-btn" data-copy="${memo}" title="Sao chép nội dung chuyển khoản">
+                    <i class="fa-regular fa-copy"></i> Copy
+                  </button>
+                </div>
+              </div>
+              <p class="small mt-2 mb-0 px-2 py-1 rounded-2" style="background: #fffbeb; color: #92400e; border: 1px solid #fde68a;">
+                <i class="fa-solid fa-circle-info me-1"></i> Sau khi chuyển khoản thành công, vui lòng bấm xác nhận bên dưới — cửa hàng sẽ kiểm tra và duyệt đơn trong ít phút.
+              </p>
             </div>
           `,
-          showCancelButton: false,
-          confirmButtonColor: "#10b981",
-          confirmButtonText: "Tôi đã chuyển khoản thành công",
+          showCancelButton: true,
+          confirmButtonColor: "#d70018",
+          cancelButtonColor: "#64748b",
+          confirmButtonText: "Đã chuyển khoản · Xem đơn hàng",
+          cancelButtonText: "Về trang chủ",
           allowOutsideClick: false,
+          didOpen: () => {
+            const copyBtns = Swal.getPopup().querySelectorAll(".qr-copy-btn");
+            copyBtns.forEach((btn) => {
+              btn.addEventListener("click", async () => {
+                const value = btn.getAttribute("data-copy") || "";
+                try {
+                  await navigator.clipboard.writeText(value);
+                  const orig = btn.innerHTML;
+                  btn.innerHTML =
+                    '<i class="fa-solid fa-check text-success"></i> Đã chép';
+                  btn.classList.add("border-success");
+                  setTimeout(() => {
+                    btn.innerHTML = orig;
+                    btn.classList.remove("border-success");
+                  }, 1500);
+                } catch {
+                  window.prompt("Sao chép nội dung:", value);
+                }
+              });
+            });
+
+            const downloadBtn = Swal.getPopup().querySelector("#btnDownloadQr");
+            if (downloadBtn) {
+              downloadBtn.addEventListener("click", async () => {
+                try {
+                  const imgResp = await fetch(qrUrl);
+                  const blob = await imgResp.blob();
+                  const blobUrl = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = blobUrl;
+                  a.download = `QR-HPSTORE-${orderCodeClean}.jpg`;
+                  document.body.appendChild(a);
+                  a.click();
+                  a.remove();
+                  URL.revokeObjectURL(blobUrl);
+                } catch {
+                  window.open(qrUrl, "_blank");
+                }
+              });
+            }
+          },
         }).then((invoiceResult) => {
           if (invoiceResult.isConfirmed) {
+            window.location.href = "/src/pages/order-history.html";
+          } else {
             window.location.href = "/";
           }
         });
@@ -541,10 +631,17 @@ async function handleCheckoutSubmit(e) {
           icon: "success",
           title: "Đặt hàng thành công!",
           html: `Cảm ơn bạn đã mua sắm tại HP STORE.<br>Mã đơn hàng của bạn là: <b>${createdOrderId}</b><br>Tổng thanh toán: <b class="text-danger">${serverTotalMoney.toLocaleString("vi-VN")} đ</b>`,
+          showCancelButton: true,
           confirmButtonColor: "#d70018",
-          confirmButtonText: "Quay lại trang chủ",
-        }).then(() => {
-          window.location.href = "/";
+          cancelButtonColor: "#64748b",
+          confirmButtonText: "Xem đơn hàng của tôi",
+          cancelButtonText: "Tiếp tục mua sắm",
+        }).then((resDialog) => {
+          if (resDialog.isConfirmed) {
+            window.location.href = "/src/pages/order-history.html";
+          } else {
+            window.location.href = "/";
+          }
         });
       }
     } else {

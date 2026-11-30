@@ -94,11 +94,19 @@
             <nav class="d-none d-md-flex align-items-center gap-1" id="topMenu">
               <a class="nav-link menu-page-link active" href="#" data-page="tong-quan">Tổng quan</a>
               <div class="dropdown">
-                <a class="nav-link dropdown-toggle" href="#" role="button">Kinh doanh</a>
-                <ul class="dropdown-menu shadow-lg border-0 py-2 rounded-3" style="background: #ffffff; min-width: 190px;">
+                <a class="nav-link dropdown-toggle d-inline-flex align-items-center gap-1" href="#" role="button">
+                  <span>Kinh doanh</span>
+                  <span class="badge bg-danger rounded-pill d-none nav-pending-orders-badge" style="font-size: 10px; padding: 3px 6px;" title="Đơn hàng chờ xử lý">0</span>
+                </a>
+                <ul class="dropdown-menu shadow-lg border-0 py-2 rounded-3" style="background: #ffffff; min-width: 210px;">
                   <li><a class="dropdown-item menu-page-link py-2 text-dark fw-medium" href="#" data-page="san-pham"><i class="fa-solid fa-box me-2 text-danger w-20px"></i>Sản phẩm</a></li>
                   <li><a class="dropdown-item menu-page-link py-2 text-dark fw-medium" href="#" data-page="danh-muc"><i class="fa-solid fa-layer-group me-2 text-primary w-20px"></i>Danh mục</a></li>
-                  <li><a class="dropdown-item menu-page-link py-2 text-dark fw-medium" href="#" data-page="don-hang"><i class="fa-solid fa-cart-shopping me-2 text-success w-20px"></i>Đơn hàng</a></li>
+                  <li>
+                    <a class="dropdown-item menu-page-link py-2 text-dark fw-medium d-flex align-items-center justify-content-between" href="#" data-page="don-hang">
+                      <span><i class="fa-solid fa-cart-shopping me-2 text-success w-20px"></i>Đơn hàng</span>
+                      <span class="badge bg-danger rounded-pill d-none nav-pending-orders-badge" style="font-size: 10px;">0</span>
+                    </a>
+                  </li>
                 </ul>
               </div>
               <div class="dropdown">
@@ -121,7 +129,8 @@
                   <li><a class="dropdown-item menu-page-link py-2 text-dark fw-medium" href="#" data-page="cai-dat"><i class="fa-solid fa-gear me-2 text-secondary w-20px"></i>Cài đặt</a></li>
                   <li><a class="dropdown-item menu-page-link py-2 text-dark fw-medium" href="#" data-page="update-pass"><i class="fa-solid fa-lock me-2 text-warning w-20px"></i>Đổi mật khẩu</a></li>
                   <li><hr class="dropdown-divider border-light"></li>
-                  <li><a class="dropdown-item py-2 text-danger fw-bold" href="/"><i class="fa-solid fa-arrow-left-long me-2 w-20px"></i>Về trang chủ</a></li>
+                  <li><a class="dropdown-item py-2 text-dark fw-medium" href="/"><i class="fa-solid fa-arrow-left-long me-2 w-20px"></i>Về trang chủ</a></li>
+                  <li><a class="dropdown-item py-2 text-danger fw-bold btn-admin-logout" href="#"><i class="fa-solid fa-right-from-bracket me-2 w-20px"></i>Đăng xuất</a></li>
                 </ul>
               </div>
             </nav>
@@ -130,7 +139,7 @@
             <span id="empRoleBadge" class="badge bg-warning text-dark fw-bold rounded-pill px-2 py-1 shadow-sm ms-1" style="font-size: 11px;">👑 ADMIN TỔNG</span>
           </div>
 
-          <!-- ACTORS - Nút Xem Shop & Avatar bên phải -->
+          <!-- ACTORS - Nút Xem Shop, Avatar & Đăng xuất bên phải -->
           <div class="d-flex align-items-center gap-2">
             <button class="btn btn-link p-0 text-decoration-none d-md-none d-inline-flex align-items-center justify-content-center" style="color: rgba(255, 255, 255, 0.92); min-width: 44px; min-height: 44px;" data-bs-toggle="offcanvas" data-bs-target="#mobileMenu" aria-label="Mở menu quản trị"><i class="fa-solid fa-bars fs-4"></i></button>
             <a href="/" class="btn btn-sm btn-outline-light rounded-pill px-3 d-none d-lg-inline-flex align-items-center gap-2 fw-medium shadow-sm" title="Xem cửa hàng bên ngoài" style="border-width: 1.5px;">
@@ -143,6 +152,9 @@
                 <div class="user-email" id="empEmail" style="font-size: 10px; color: rgba(255, 255, 255, 0.85);">admin@hpstore.vn</div>
               </div>
             </div>
+            <button type="button" class="btn btn-sm btn-light text-danger rounded-pill px-3 d-none d-md-inline-flex align-items-center gap-1 fw-bold shadow-sm btn-admin-logout" title="Đăng xuất tài khoản">
+              <i class="fa-solid fa-right-from-bracket"></i> <span class="d-none d-xl-inline">Đăng xuất</span>
+            </button>
           </div>
         </div>
       </header>
@@ -158,13 +170,17 @@
             <a class="nav-link text-white py-3 border-bottom border-secondary border-opacity-25 menu-page-link" href="#" data-page="tong-quan" data-bs-dismiss="offcanvas"><i class="fa-solid fa-table-columns w-20px me-3"></i>Tổng quan</a>
             <a class="nav-link text-white py-3 border-bottom border-secondary border-opacity-25 menu-page-link" href="#" data-page="san-pham" data-bs-dismiss="offcanvas"><i class="fa-solid fa-box w-20px me-3"></i>Sản phẩm</a>
             <a class="nav-link text-white py-3 border-bottom border-secondary border-opacity-25 menu-page-link" href="#" data-page="danh-muc" data-bs-dismiss="offcanvas"><i class="fa-solid fa-layer-group w-20px me-3"></i>Danh mục</a>
-            <a class="nav-link text-white py-3 border-bottom border-secondary border-opacity-25 menu-page-link" href="#" data-page="don-hang" data-bs-dismiss="offcanvas"><i class="fa-solid fa-cart-shopping w-20px me-3"></i>Đơn hàng</a>
+            <a class="nav-link text-white py-3 border-bottom border-secondary border-opacity-25 menu-page-link d-flex align-items-center justify-content-between" href="#" data-page="don-hang" data-bs-dismiss="offcanvas">
+              <span><i class="fa-solid fa-cart-shopping w-20px me-3"></i>Đơn hàng</span>
+              <span class="badge bg-danger rounded-pill d-none nav-pending-orders-badge">0</span>
+            </a>
             <a class="nav-link text-white py-3 border-bottom border-secondary border-opacity-25 menu-page-link" href="#" data-page="khach-hang" data-bs-dismiss="offcanvas"><i class="fa-solid fa-user w-20px me-3"></i>Khách hàng</a>
             <a class="nav-link text-white py-3 border-bottom border-secondary border-opacity-25 menu-page-link" href="#" data-page="quanly-nhanvien" data-bs-dismiss="offcanvas"><i class="fa-solid fa-user-check w-20px me-3"></i>Nhân viên</a>
             <a class="nav-link text-white py-3 border-bottom border-secondary border-opacity-25 menu-page-link" href="#" data-page="quanly-khohang" data-bs-dismiss="offcanvas"><i class="fa-solid fa-industry w-20px me-3"></i>Kho hàng</a>
             <a class="nav-link text-white py-3 border-bottom border-secondary border-opacity-25 menu-page-link" href="#" data-page="nha-cung-cap" data-bs-dismiss="offcanvas"><i class="fa-solid fa-warehouse w-20px me-3"></i>Nhà cung cấp</a>
             <a class="nav-link text-white py-3 border-bottom border-secondary border-opacity-25 menu-page-link" href="#" data-page="cai-dat" data-bs-dismiss="offcanvas"><i class="fa-solid fa-gear w-20px me-3"></i>Cài đặt</a>
-            <a class="nav-link text-danger py-3" href="/"><i class="fa-solid fa-arrow-left-long w-20px me-3"></i>Về trang chủ</a>
+            <a class="nav-link text-white py-3 border-bottom border-secondary border-opacity-25" href="/"><i class="fa-solid fa-arrow-left-long w-20px me-3"></i>Về trang chủ</a>
+            <a class="nav-link text-danger fw-bold py-3 btn-admin-logout" href="#"><i class="fa-solid fa-right-from-bracket w-20px me-3"></i>Đăng xuất</a>
           </div>
         </div>
       </div>
