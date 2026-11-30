@@ -1,5 +1,9 @@
 import axios from "axios";
 import { BASE_URL } from "/src/JS/common/header";
+import {
+  getActiveCartKey,
+  syncAddCartItem,
+} from "/src/JS/common/cartSync";
 import Swal from "sweetalert2";
 
 const DEFAULT_IMAGE = "/img/default.jpg";
@@ -298,6 +302,13 @@ function renderOrdersToUI(ordersList) {
         "vi-VN",
       );
 
+      const reorderBtnHTML =
+        Array.isArray(order.sanpham) && order.sanpham.length > 0
+          ? `<button class="btn btn-outline-danger px-3 fw-semibold" style="border-radius: 8px;" onclick="window.reorderOrder('${order.madonhang}')">
+                <i class="fa-solid fa-cart-plus me-1"></i> Mua lại
+             </button>`
+          : "";
+
       return `
         <div class="card order-container-card mb-3 shadow-sm border-0" style="border-radius: 14px; overflow: hidden;">
             <div class="order-card-header d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 bg-light">
@@ -322,12 +333,13 @@ function renderOrdersToUI(ordersList) {
                 <div class="text-muted small">
                     ${hopLeGhiChu ? `<i class="fa-regular fa-comment-dots me-1"></i> Ghi chú: ${order.ghichu}` : ""}
                 </div>
-                <div class="d-flex align-items-center gap-4">
+                <div class="d-flex align-items-center gap-3 flex-wrap">
                     <div class="text-end">
                         <span class="text-muted small d-block">TỔNG SỐ TIỀN</span>
                         <span class="fs-4 fw-bold text-danger">${totalAmountFormatted} đ</span>
                     </div>
-                    <div class="d-flex align-items-center">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        ${reorderBtnHTML}
                         ${actionButtonsHTML}
                     </div>
                 </div>
@@ -337,6 +349,149 @@ function renderOrdersToUI(ordersList) {
     })
     .join("");
 }
+
+// 🟢 MUA LẠI 1-CLICK: Đổ toàn bộ sản phẩm còn hàng của đơn cũ vào Giỏ hàng (đồng bộ DB)
+window.reorderOrder = async function (maDonHang) {
+  const order = globalOrdersArray.find((o) => o.madonhang === maDonHang);
+  if (!order || !Array.isArray(order.sanpham) || order.sanpham.length === 0) {
+    Swal.fire("Thông báo", "Đơn hàng này không có sản phẩm để mua lại.", "info");
+    return;
+  }
+
+  Swal.fire({
+    title: "Đang kiểm tra tồn kho...",
+    text: "Đang thêm sản phẩm từ đơn cũ vào giỏ hàng của bạn",
+    allowOutsideClick: false,
+    didOpen: () => Swal.showLoading(),
+  });
+
+  try {
+    // Lấy tồn kho hiện tại từ server để tránh thêm sản phẩm đã hết hàng
+    let liveProductMap = new Map();
+    try {
+      const prodRes = await axios.get(`${BASE_URL}/products`, { timeout: 10000 });
+      const prodList = Array.isArray(prodRes.data)
+        ? prodRes.data
+        : prodRes.data?.data || prodRes.data?.products || [];
+      prodList.forEach((p) => {
+        const id = String(p.masp || p.MaSP || "").trim();
+        if (id) liveProductMap.set(id, p);
+      });
+    } catch {
+      // Nếu không tải được danh sách live, vẫn tiếp tục thêm với dữ liệu đơn cũ
+    }
+
+    const cartKey = getActiveCartKey();
+    let localCart = [];
+    try {
+      localCart = JSON.parse(localStorage.getItem(cartKey) || "[]");
+    } catch {
+      localCart = [];
+    }
+
+    let addedCount = 0;
+    const skippedNames = [];
+
+    for (const item of order.sanpham) {
+      const maSP = String(item.masp || item.MaSP || "").trim();
+      if (!maSP) continue;
+
+      const desiredQty = Math.max(1, parseInt(item.soluong || 1, 10) || 1);
+      const liveProd = liveProductMap.get(maSP);
+
+      if (liveProd) {
+        const stock = Number(liveProd.soluongton ?? liveProd.SoLuongTon ?? 0);
+        if (stock <= 0) {
+          skippedNames.push(item.tensp || liveProd.tensp || maSP);
+          continue;
+        }
+        const qtyToAdd = Math.min(desiredQty, stock);
+        const synced = await syncAddCartItem(maSP, qtyToAdd);
+        if (!synced) {
+          const existing = localCart.find(
+            (c) => String(c.MaSP || c.masp) === maSP,
+          );
+          if (existing) {
+            existing.SoLuong = Math.min(
+              stock,
+              (parseInt(existing.SoLuong || existing.soluong, 10) || 0) + qtyToAdd,
+            );
+          } else {
+            localCart.push({
+              MaSP: maSP,
+              TenSP: liveProd.tensp || liveProd.TenSP || item.tensp,
+              GiaBan: Number(liveProd.giaban ?? liveProd.GiaBan ?? item.giaban ?? 0),
+              HinhAnh: liveProd.hinhanh || liveProd.HinhAnh || item.hinhanh || "",
+              SoLuong: qtyToAdd,
+              SoLuongTon: stock,
+            });
+          }
+          localStorage.setItem(cartKey, JSON.stringify(localCart));
+        }
+        addedCount += 1;
+      } else {
+        const synced = await syncAddCartItem(maSP, desiredQty);
+        if (!synced) {
+          const existing = localCart.find(
+            (c) => String(c.MaSP || c.masp) === maSP,
+          );
+          if (existing) {
+            existing.SoLuong =
+              (parseInt(existing.SoLuong || existing.soluong, 10) || 0) +
+              desiredQty;
+          } else {
+            localCart.push({
+              MaSP: maSP,
+              TenSP: item.tensp || "Sản phẩm",
+              GiaBan: Number(item.giaban || 0),
+              HinhAnh: item.hinhanh || "",
+              SoLuong: desiredQty,
+            });
+          }
+          localStorage.setItem(cartKey, JSON.stringify(localCart));
+        }
+        addedCount += 1;
+      }
+    }
+
+    if (addedCount === 0) {
+      Swal.fire({
+        icon: "warning",
+        title: "Không thể mua lại",
+        text: "Các sản phẩm trong đơn hàng này hiện đã hết hàng.",
+        confirmButtonColor: "#d70018",
+      });
+      return;
+    }
+
+    const skippedHtml =
+      skippedNames.length > 0
+        ? `<div class="small text-warning mt-2">Đã bỏ qua ${skippedNames.length} sản phẩm hết hàng: <b>${skippedNames.join(", ")}</b></div>`
+        : "";
+
+    const dialog = await Swal.fire({
+      icon: "success",
+      title: "Đã thêm vào giỏ hàng!",
+      html: `Đã nạp lại <b>${addedCount} sản phẩm</b> từ đơn <b>${maDonHang}</b> vào giỏ hàng của bạn.${skippedHtml}`,
+      showCancelButton: true,
+      confirmButtonColor: "#d70018",
+      cancelButtonColor: "#64748b",
+      confirmButtonText: "Đến giỏ hàng ngay",
+      cancelButtonText: "Ở lại trang này",
+    });
+
+    if (dialog.isConfirmed) {
+      window.location.href = "/src/pages/cart.html";
+    }
+  } catch (err) {
+    console.error("Lỗi mua lại đơn hàng:", err);
+    Swal.fire(
+      "Lỗi",
+      "Không thể thêm sản phẩm vào giỏ hàng lúc này. Vui lòng thử lại!",
+      "error",
+    );
+  }
+};
 
 // 🟢 ĐỒNG BỘ WINDOW GLOBAL CHO ES MODULES AN TOÀN
 window.cancelOrder = async function (maDonHang) {

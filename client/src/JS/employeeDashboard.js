@@ -2,6 +2,12 @@
 import axios from "axios";
 import Swal from "sweetalert2";
 import { checkAuth } from "./auth-guard.js";
+import {
+  fetchOperationalNotifications,
+  renderNotificationMenuHtml,
+} from "./common/adminNotifications.js";
+
+let latestStaffNotifSummary = null;
 
 document.addEventListener("DOMContentLoaded", () => {
   checkAuth(["Manager", "ADMIN", "Employee", "STAFF"]);
@@ -84,23 +90,23 @@ function updateUserSection() {
 
 async function refreshStaffPendingOrdersBadge() {
   try {
-    const token = localStorage.getItem("token") || "";
-    const headers = token ? { Authorization: `Bearer ${token}` } : {};
-    const res = await axios.get(`${API_BASE}/orders`, {
-      headers,
-      timeout: 10000,
-    });
-    const list = Array.isArray(res.data) ? res.data : res.data?.data || [];
-    const pendingCount = list.filter((o) => {
-      const st = String(o.trangthai || o.TrangThai || "")
-        .trim()
-        .toLowerCase();
-      return st === "chờ xử lý" || st === "cho_xu_ly" || st === "pending";
-    }).length;
+    const summary = await fetchOperationalNotifications();
+    latestStaffNotifSummary = summary;
 
     document.querySelectorAll(".staff-pending-orders-badge").forEach((el) => {
-      if (pendingCount > 0) {
-        el.textContent = pendingCount > 99 ? "99+" : String(pendingCount);
+      if (summary.pendingOrders > 0) {
+        el.textContent =
+          summary.pendingOrders > 99 ? "99+" : String(summary.pendingOrders);
+        el.classList.remove("d-none");
+      } else {
+        el.textContent = "0";
+        el.classList.add("d-none");
+      }
+    });
+
+    document.querySelectorAll(".staff-notif-badge").forEach((el) => {
+      if (summary.total > 0) {
+        el.textContent = summary.total > 99 ? "99+" : String(summary.total);
         el.classList.remove("d-none");
       } else {
         el.textContent = "0";
@@ -110,6 +116,34 @@ async function refreshStaffPendingOrdersBadge() {
   } catch {
     // Im lặng khi chưa tải được
   }
+}
+
+async function openStaffNotificationModal(setActivePageLinks) {
+  const summary =
+    latestStaffNotifSummary || (await fetchOperationalNotifications());
+  latestStaffNotifSummary = summary;
+
+  Swal.fire({
+    title: '<i class="fa-solid fa-bell text-danger me-2"></i>Việc cần xử lý',
+    html: `<div class="text-start border rounded-3 overflow-hidden">${renderNotificationMenuHtml(summary)}</div>`,
+    showConfirmButton: false,
+    showCloseButton: true,
+    width: 420,
+    didOpen: () => {
+      const popup = Swal.getPopup();
+      if (!popup) return;
+      popup.querySelectorAll(".notif-nav-item").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const targetPage = btn.getAttribute("data-target-page");
+          Swal.close();
+          if (targetPage && pageUrls[targetPage]) {
+            setActivePageLinks(targetPage);
+            switchPage(targetPage, targetPage);
+          }
+        });
+      });
+    },
+  });
 }
 
 async function handleStaffLogout() {
@@ -235,6 +269,14 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!pageKey) return;
       setActivePageLinks(pageKey);
       switchPage(pageKey, link.innerText.trim());
+    });
+  });
+
+  // Bắt sự kiện mở hộp thoại thông báo vận hành
+  document.querySelectorAll(".btn-staff-notif").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      openStaffNotificationModal(setActivePageLinks);
     });
   });
 

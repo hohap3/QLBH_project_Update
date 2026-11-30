@@ -3,6 +3,7 @@ import Swal from "sweetalert2";
 import { Modal } from "bootstrap";
 import { BASE_URL } from "/src/JS/common/header";
 import { renderAdminPagination } from "/src/JS/common/pagination";
+import { exportToExcelCsv } from "/src/JS/common/exportCsv";
 
 let editModal;
 let addModal;
@@ -33,6 +34,60 @@ export async function initProductManager() {
   // Excel Elements
   const btnImportExcel = document.getElementById("btnImportExcel");
   const excelFileInput = document.getElementById("excelFileInput");
+  const btnExportProductsCsv = document.getElementById("btnExportProductsCsv");
+
+  if (btnExportProductsCsv) {
+    btnExportProductsCsv.onclick = async () => {
+      try {
+        btnExportProductsCsv.disabled = true;
+        const res = await axios.get(`${BASE_URL}/products`);
+        const rawList = Array.isArray(res.data)
+          ? res.data
+          : res.data?.data || res.data?.products || [];
+
+        if (!rawList.length) {
+          Swal.fire("Thông báo", "Chưa có dữ liệu sản phẩm để xuất.", "info");
+          return;
+        }
+
+        const headers = [
+          "Mã SP",
+          "Tên sản phẩm",
+          "Danh mục",
+          "Nhà cung cấp",
+          "Giá nhập (VNĐ)",
+          "Giá bán (VNĐ)",
+          "Tồn kho",
+          "Trạng thái",
+        ];
+
+        const rows = rawList.map((p) => {
+          const ton = Number(p.soluongton ?? p.SoLuongTon ?? 0);
+          return [
+            p.masp || p.MaSP || "",
+            p.tensp || p.TenSP || "",
+            p.tendanhmuc || p.TenDanhMuc || p.madanhmuc || p.MaDanhMuc || "",
+            p.tenncc || p.TenNCC || p.mancc || p.MaNCC || "",
+            Number(p.gianhap ?? p.GiaNhap ?? 0),
+            Number(p.giaban ?? p.GiaBan ?? 0),
+            ton,
+            ton > 0 ? "Còn hàng" : "Hết hàng",
+          ];
+        });
+
+        exportToExcelCsv({
+          filename: "HPSTORE_DanhSachSanPham",
+          headers,
+          rows,
+        });
+      } catch (err) {
+        console.error("Lỗi xuất Excel sản phẩm:", err);
+        Swal.fire("Lỗi", "Không thể xuất danh sách sản phẩm lúc này.", "error");
+      } finally {
+        btnExportProductsCsv.disabled = false;
+      }
+    };
+  }
 
   // Forms
   const editForm = document.getElementById("editProductForm");

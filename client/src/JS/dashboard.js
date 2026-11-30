@@ -4,6 +4,10 @@ import * as bootstrap from "bootstrap";
 import axios from "axios";
 import Swal from "sweetalert2";
 import { checkAuth } from "./auth-guard.js";
+import {
+  fetchOperationalNotifications,
+  renderNotificationMenuHtml,
+} from "./common/adminNotifications.js";
 
 // Đưa bootstrap vào window scope để các thành phần và plugin khác sử dụng mượt mà
 window.bootstrap = bootstrap;
@@ -119,27 +123,38 @@ const PAGE_TITLES = {
   "quanly-khohang": "Quản lý kho hàng",
 };
 
-// Cập nhật badge đếm số đơn "Chờ xử lý" trên thanh điều hướng
+// Cập nhật Chuông thông báo tổng hợp + badge đếm số đơn "Chờ xử lý"
 async function refreshPendingOrdersBadge() {
   try {
-    const token = localStorage.getItem("token") || "";
-    const headers = token ? { Authorization: `Bearer ${token}` } : {};
-    const res = await axios.get(`${API_BASE}/orders`, { headers, timeout: 10000 });
-    const list = Array.isArray(res.data) ? res.data : res.data?.data || [];
-    const pendingCount = list.filter((o) => {
-      const st = String(o.trangthai || o.TrangThai || "").trim().toLowerCase();
-      return st === "chờ xử lý" || st === "cho_xu_ly" || st === "pending";
-    }).length;
+    const summary = await fetchOperationalNotifications();
 
     document.querySelectorAll(".nav-pending-orders-badge").forEach((el) => {
-      if (pendingCount > 0) {
-        el.textContent = pendingCount > 99 ? "99+" : String(pendingCount);
+      if (summary.pendingOrders > 0) {
+        el.textContent =
+          summary.pendingOrders > 99 ? "99+" : String(summary.pendingOrders);
         el.classList.remove("d-none");
       } else {
         el.textContent = "0";
         el.classList.add("d-none");
       }
     });
+
+    const bellBadge = document.getElementById("adminNotifBadge");
+    if (bellBadge) {
+      if (summary.total > 0) {
+        bellBadge.textContent =
+          summary.total > 99 ? "99+" : String(summary.total);
+        bellBadge.classList.remove("d-none");
+      } else {
+        bellBadge.textContent = "0";
+        bellBadge.classList.add("d-none");
+      }
+    }
+
+    const notifList = document.getElementById("adminNotifList");
+    if (notifList) {
+      notifList.innerHTML = renderNotificationMenuHtml(summary);
+    }
   } catch {
     // Im lặng nếu chưa tải được để không làm phiền UX
   }
@@ -289,6 +304,28 @@ document.addEventListener("click", (e) => {
     e.preventDefault();
     closeAllDropdowns();
     handleAdminLogout();
+    return;
+  }
+
+  // 0.1 Làm mới chuông thông báo
+  const refreshNotifBtn = e.target.closest("#btnRefreshAdminNotif");
+  if (refreshNotifBtn) {
+    e.preventDefault();
+    e.stopPropagation();
+    refreshPendingOrdersBadge();
+    return;
+  }
+
+  // 0.2 Click vào 1 mục trong Chuông thông báo -> chuyển thẳng sang trang xử lý
+  const notifItem = e.target.closest(".notif-nav-item");
+  if (notifItem) {
+    e.preventDefault();
+    closeAllDropdowns();
+    const targetPage = notifItem.getAttribute("data-target-page");
+    if (targetPage) {
+      highlightMenuLink(targetPage);
+      switchPage(targetPage, PAGE_TITLES[targetPage] || targetPage);
+    }
     return;
   }
   // A. Toggle Dropdown Menu

@@ -48,12 +48,27 @@
         </button>
         <span class="fw-bold">HP STORE · Nhân viên</span>
       </div>
-      <button
-        type="button"
-        class="btn btn-sm btn-light text-danger rounded-pill px-3 fw-bold btn-staff-logout"
-      >
-        <i class="fa-solid fa-right-from-bracket me-1"></i> Thoát
-      </button>
+      <div class="d-flex align-items-center gap-2">
+        <button
+          type="button"
+          class="btn btn-sm position-relative rounded-circle d-inline-flex align-items-center justify-content-center text-white border border-white border-opacity-25 btn-staff-notif"
+          style="width: 34px; height: 34px; background: rgba(255, 255, 255, 0.18)"
+          title="Thông báo vận hành"
+          aria-label="Thông báo vận hành"
+        >
+          <i class="fa-solid fa-bell"></i>
+          <span
+            class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-warning text-dark fw-bold d-none staff-notif-badge"
+            style="font-size: 9px"
+          >0</span>
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm btn-light text-danger rounded-pill px-3 fw-bold btn-staff-logout"
+        >
+          <i class="fa-solid fa-right-from-bracket me-1"></i> Thoát
+        </button>
+      </div>
     </div>
 
     <!-- Offcanvas Mobile Menu cho Nhân viên -->
@@ -135,7 +150,15 @@
             </div>
           </div>
 
-          <div class="px-3 pt-3 pb-2">
+          <div class="px-3 pt-3 pb-2 d-grid gap-2">
+            <button
+              type="button"
+              class="btn btn-outline-danger w-100 d-flex align-items-center justify-content-between btn-staff-notif"
+              style="border-radius: 8px; font-size: 0.9rem"
+            >
+              <span><i class="fa-solid fa-bell me-2"></i>Thông báo việc cần xử lý</span>
+              <span class="badge bg-danger rounded-pill d-none staff-notif-badge">0</span>
+            </button>
             <a
               href="/index.html"
               class="btn btn-outline-secondary w-100 text-start d-flex align-items-center gap-2"

@@ -3,6 +3,7 @@ import Swal from "sweetalert2";
 import { Modal } from "bootstrap";
 import { BASE_URL } from "/src/JS/common/header";
 import { renderAdminPagination } from "/src/JS/common/pagination";
+import { exportToExcelCsv } from "/src/JS/common/exportCsv";
 
 document.addEventListener("DOMContentLoaded", () => {
   initCustomerManager();
@@ -12,11 +13,78 @@ export async function initCustomerManager() {
   const tableBody = document.getElementById("customerTableBody");
   const totalCountSpan = document.getElementById("totalCount");
   const searchInput = document.getElementById("searchKH");
+  const btnExportCustomersCsv = document.getElementById(
+    "btnExportCustomersCsv",
+  );
 
   // 🟢 BỔ SUNG: Biến quản lý trạng thái phân trang cục bộ và dữ liệu trang hiện tại
   let currentPage = 1;
   let totalPages = 1;
   let currentTableData = [];
+
+  if (btnExportCustomersCsv) {
+    btnExportCustomersCsv.onclick = async () => {
+      try {
+        btnExportCustomersCsv.disabled = true;
+        let exportList = [];
+        try {
+          const res = await axios.get(
+            `${BASE_URL}/customers?page=1&limit=1000`,
+          );
+          exportList = res.data?.data || (Array.isArray(res.data) ? res.data : []);
+        } catch {
+          exportList = currentTableData;
+        }
+        if (!exportList.length) exportList = currentTableData;
+
+        if (!exportList.length) {
+          Swal.fire("Thông báo", "Chưa có dữ liệu khách hàng để xuất.", "info");
+          return;
+        }
+
+        const headers = [
+          "Mã KH",
+          "Họ và tên",
+          "Email",
+          "Số điện thoại",
+          "Địa chỉ",
+          "Điểm tích lũy",
+          "Hạng thành viên",
+          "Tổng số đơn",
+          "Đơn gần nhất",
+        ];
+
+        const rows = exportList.map((kh) => {
+          const pts = Number(kh.diemtichluy ?? 0);
+          const donGanNhat = kh.dongannhat
+            ? new Date(kh.dongannhat).toLocaleDateString("vi-VN")
+            : "---";
+          return [
+            kh.mand || kh.MaND || "",
+            kh.hoten || kh.HoTen || "",
+            kh.email || kh.Email || "",
+            kh.sdt || kh.SDT || "",
+            kh.diachi || kh.DiaChi || "",
+            pts,
+            pts >= 100 ? "VIP" : "Thành viên",
+            Number(kh.sodonhang ?? kh.tongdon ?? 0),
+            donGanNhat,
+          ];
+        });
+
+        exportToExcelCsv({
+          filename: "HPSTORE_DanhSachKhachHang",
+          headers,
+          rows,
+        });
+      } catch (err) {
+        console.error("Lỗi xuất Excel khách hàng:", err);
+        Swal.fire("Lỗi", "Không thể xuất danh sách khách hàng lúc này.", "error");
+      } finally {
+        btnExportCustomersCsv.disabled = false;
+      }
+    };
+  }
 
   const avatarColors = [
     "#7c3aed",
