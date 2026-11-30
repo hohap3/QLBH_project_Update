@@ -377,7 +377,8 @@ export async function initProductManager() {
 
     tableBody.innerHTML = products
       .map((sp) => {
-        const isOutOfStock = sp.soluongton <= 0;
+        const cleanStock = Math.round(Number(sp.soluongton) || 0);
+        const isOutOfStock = cleanStock <= 0;
         const themeClass = !isOutOfStock ? "success" : "danger";
         const statusText = !isOutOfStock ? "Còn hàng" : "Hết hàng";
 
@@ -396,8 +397,8 @@ export async function initProductManager() {
                     </div>
                 </td>
                 <td class="text-muted">${sp.tendanhmuc || "Chưa phân loại"}</td>
-                <td class="fw-bold">${new Intl.NumberFormat("vi-VN").format(sp.giaban)}đ</td>
-                <td><span class="fw-bold text-${themeClass}">${sp.soluongton} sp</span></td>
+                <td class="fw-bold">${new Intl.NumberFormat("vi-VN").format(Math.round(Number(sp.giaban) || 0))}đ</td>
+                <td><span class="fw-bold text-${themeClass}">${cleanStock.toLocaleString("vi-VN")} sp</span></td>
                 <td>
                     <span class="badge bg-${themeClass}-subtle text-${themeClass} px-3 py-2" style="border-radius: 8px;">
                         ${statusText}
@@ -768,7 +769,8 @@ export async function initProductManager() {
             document.getElementById("viewGiaBan").innerText =
               new Intl.NumberFormat("vi-VN").format(sp.giaban) + "đ";
             document.getElementById("viewSoLuongTon").innerText =
-              sp.soluongton + " sản phẩm";
+              Math.round(Number(sp.soluongton) || 0).toLocaleString("vi-VN") +
+              " sản phẩm";
             document.getElementById("viewDonViTinh").innerText =
               sp.donvitinh || "Chưa thiết lập";
             document.getElementById("viewMoTa").innerText =
@@ -843,9 +845,15 @@ export async function initProductManager() {
             document.getElementById("editMaSP").value = sp.masp;
             document.getElementById("editMaNCC").value = sp.mancc;
             document.getElementById("editTenSP").value = sp.tensp;
-            document.getElementById("editGiaNhap").value = sp.gianhap;
-            document.getElementById("editGiaBan").value = sp.giaban;
-            document.getElementById("editSoLuongTon").value = sp.soluongton;
+            document.getElementById("editGiaNhap").value = Math.round(
+              Number(sp.gianhap) || 0,
+            );
+            document.getElementById("editGiaBan").value = Math.round(
+              Number(sp.giaban) || 0,
+            );
+            document.getElementById("editSoLuongTon").value = Math.round(
+              Number(sp.soluongton) || 0,
+            );
             document.getElementById("editMoTa").value = sp.mota || "";
             document.getElementById("editDonViTinh").value = sp.donvitinh || "";
             document.getElementById("editMaDanhMuc").value = sp.madanhmuc;

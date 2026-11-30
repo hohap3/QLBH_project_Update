@@ -28,7 +28,7 @@ const productManagerModel = {
 
       const dataQuery = `
         SELECT sp.*, dm.tendanhmuc AS "tendanhmuc", ncc.tenncc AS "tenncc",
-          COALESCE((SELECT SUM(soluongton) FROM tonkho WHERE masp = sp.masp), 0) AS "soluongton"
+          COALESCE((SELECT SUM(soluongton) FROM tonkho WHERE masp = sp.masp), 0)::int AS "soluongton"
         FROM sanpham sp
         LEFT JOIN danhmuc dm ON sp.madanhmuc = dm.madanhmuc
         LEFT JOIN nhacungcap ncc ON sp.mancc = ncc.mancc
@@ -55,7 +55,7 @@ const productManagerModel = {
 
       const query = `
         SELECT sp.*, dm.tendanhmuc AS "tendanhmuc", ncc.tenncc AS "tenncc",
-          COALESCE((SELECT SUM(soluongton) FROM tonkho WHERE masp = sp.masp), 0) AS "soluongton"
+          COALESCE((SELECT SUM(soluongton) FROM tonkho WHERE masp = sp.masp), 0)::int AS "soluongton"
         FROM sanpham sp
         LEFT JOIN danhmuc dm ON sp.madanhmuc = dm.madanhmuc
         LEFT JOIN nhacungcap ncc ON sp.mancc = ncc.mancc
@@ -182,13 +182,27 @@ const productManagerModel = {
       ];
       await client.query(query, values);
 
-      if (data.SoLuongTon !== undefined) {
-        const updateStock = parseInt(data.SoLuongTon, 10) || 0;
+      if (data.SoLuongTon !== undefined && data.SoLuongTon !== "") {
+        const desiredTotalStock = Math.max(
+          0,
+          Math.round(Number(data.SoLuongTon) || 0),
+        );
+
+        // Trừ đi lượng tồn đang nằm ở các kho chi nhánh khác để không bị cộng dồn tổng tồn mỗi lần Lưu
+        const otherBranchRes = await client.query(
+          `SELECT COALESCE(SUM(soluongton), 0)::int AS other_stock
+           FROM tonkho
+           WHERE masp = $1 AND makho <> 'KHO_TONG'`,
+          [productId],
+        );
+        const otherBranchStock = Number(otherBranchRes.rows[0]?.other_stock || 0);
+        const newKhoTongStock = Math.max(0, desiredTotalStock - otherBranchStock);
+
         await client.query(
           `INSERT INTO tonkho (makho, masp, soluongton, soluongtamgiu)
            VALUES ('KHO_TONG', $1, $2, 0)
            ON CONFLICT (makho, masp) DO UPDATE SET soluongton = EXCLUDED.soluongton`,
-          [productId, updateStock],
+          [productId, newKhoTongStock],
         );
       }
 
