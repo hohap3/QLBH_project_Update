@@ -6,57 +6,76 @@ body, input, button, select, textarea {
 }
 
 :root {
-  --primary-color: #6f42c1;
-  --secondary-color: #0d6efd;
+  --hp-red: #d70018;
+  --hp-red-dark: #b30014;
+  --hp-red-soft: #fff1f2;
+}
+
+.profile-sidebar,
+.profile-content {
+  background: #ffffff;
+  border-radius: 16px;
+  border: 1px solid #eef2f6;
+}
+
+.profile-avatar-circle {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #d70018 0%, #990012 100%);
+  color: #ffffff;
+  font-size: 26px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: 1px;
+}
+
+.nav-pills .nav-link {
+  color: #334155;
+  font-weight: 600;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.nav-pills .nav-link:hover {
+  background-color: var(--hp-red-soft);
+  color: var(--hp-red);
 }
 
 .nav-pills .nav-link.active {
-  background-color: #0d6efd;
-}
-.profile-sidebar {
-  background: #fff;
-  border-radius: 15px;
-}
-.profile-content {
-  background: #fff;
-  border-radius: 15px;
+  background: linear-gradient(135deg, #d70018 0%, #b30014 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(215, 0, 24, 0.25);
 }
 
-.navbar-brand img {
-  height: 40px;
-}
-.search-bar {
-  border-radius: 20px;
-  padding-left: 20px;
-}
-.btn-cart {
-  border-radius: 12px;
-  background: var(--secondary-color);
-  color: white;
-}
-.user-dropdown {
-  color: white;
-  border-radius: 20px;
-  padding: 5px 20px;
+.profile-quick-link {
+  border: 1px solid #f1f5f9;
+  transition: background-color 0.18s ease, border-color 0.18s ease;
 }
 
-footer {
-  background-color: white;
-  border-top: 1px solid #dee2e6;
-  margin-top: 50px;
+.profile-quick-link:hover {
+  background-color: var(--hp-red-soft) !important;
+  border-color: rgba(215, 0, 24, 0.2);
 }
-.footer-title {
-  font-weight: bold;
-  color: var(--primary-color);
-  margin-bottom: 20px;
+
+.btn-hp-primary {
+  background: linear-gradient(135deg, #d70018 0%, #b30014 100%);
+  color: #ffffff;
+  border: none;
+  box-shadow: 0 4px 12px rgba(215, 0, 24, 0.22);
 }
-.footer-link {
-  text-decoration: none;
-  color: #6c757d;
-  transition: 0.3s;
+
+.btn-hp-primary:hover,
+.btn-hp-primary:focus {
+  background: linear-gradient(135deg, #b30014 0%, #8f0010 100%);
+  color: #ffffff;
 }
-.footer-link:hover {
-  color: var(--primary-color);
+
+.profile-content .form-control:focus,
+.profile-content .form-select:focus {
+  border-color: rgba(215, 0, 24, 0.5);
+  box-shadow: 0 0 0 0.2rem rgba(215, 0, 24, 0.12);
 }
 
 /* ─── MOBILE RESPONSIVE HỒ SƠ CÁ NHÂN ─── */

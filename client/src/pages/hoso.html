@@ -30,19 +30,37 @@
         <div class="col-lg-3">
           <div class="profile-sidebar p-4 shadow-sm text-center">
             <div class="position-relative d-inline-block mb-3">
-              <i
-                class="fa-solid fa-circle-user text-secondary"
-                style="font-size: 80px"
-              ></i>
+              <div
+                id="sidebar-avatar-initials"
+                class="profile-avatar-circle mx-auto shadow-sm"
+              >
+                HP
+              </div>
             </div>
-            <h5 class="fw-bold mb-1" id="sidebar-fullname">Đang tải...</h5>
-            <p class="text-muted small mb-3" id="sidebar-username">@username</p>
+            <h5 class="fw-bold mb-1 text-dark" id="sidebar-fullname">
+              Đang tải...
+            </h5>
+            <p class="text-muted small mb-2" id="sidebar-username">@username</p>
+            <div class="mb-3">
+              <span
+                id="sidebar-tier-badge"
+                class="badge rounded-pill px-3 py-1 fw-semibold"
+                style="background: #fff1f2; color: #d70018; font-size: 12px"
+              >
+                <i class="fa-solid fa-star me-1"></i> HP Member
+              </span>
+            </div>
 
             <div
-              class="bg-primary-subtle text-primary p-2 rounded-3 mb-4 fw-bold"
+              class="p-2 px-3 rounded-3 mb-4 fw-bold d-flex align-items-center justify-content-center gap-2"
+              style="
+                background: #fff1f2;
+                color: #d70018;
+                border: 1px solid rgba(215, 0, 24, 0.15);
+              "
             >
-              <i class="fa-solid fa-gem me-1"></i> Điểm tích lũy:
-              <span id="sidebar-points">0</span>
+              <i class="fa-solid fa-gem"></i>
+              <span>Điểm tích lũy: <span id="sidebar-points">0</span></span>
             </div>
 
             <div
@@ -52,7 +70,7 @@
               aria-orientation="vertical"
             >
               <button
-                class="nav-link active py-2.5 px-3 rounded-3"
+                class="nav-link active py-2 px-3 rounded-3"
                 id="tab-info-button"
                 data-bs-toggle="pill"
                 data-bs-target="#tab-info"
@@ -62,7 +80,7 @@
                 <i class="fa-regular fa-id-card me-2"></i>Thông tin cá nhân
               </button>
               <button
-                class="nav-link py-2.5 px-3 rounded-3"
+                class="nav-link py-2 px-3 rounded-3"
                 id="tab-password-button"
                 data-bs-toggle="pill"
                 data-bs-target="#tab-password"
@@ -71,6 +89,25 @@
               >
                 <i class="fa-solid fa-key me-2"></i>Thay đổi mật khẩu
               </button>
+            </div>
+
+            <hr class="my-3 opacity-25" />
+
+            <div class="d-grid gap-2 text-start">
+              <a
+                href="/src/pages/order-history.html"
+                class="btn btn-light btn-sm text-start px-3 py-2 rounded-3 fw-medium text-dark profile-quick-link"
+              >
+                <i class="fa-solid fa-box-open me-2 text-danger"></i>Đơn hàng
+                của tôi
+              </a>
+              <a
+                href="/src/pages/wishlist.html"
+                class="btn btn-light btn-sm text-start px-3 py-2 rounded-3 fw-medium text-dark profile-quick-link"
+              >
+                <i class="fa-solid fa-heart me-2 text-danger"></i>Sản phẩm yêu
+                thích
+              </a>
             </div>
           </div>
         </div>
@@ -154,20 +191,28 @@
                     <label class="form-label fw-semibold text-secondary"
                       >Địa chỉ giao hàng</label
                     >
-                    <select
-                      id="info-province"
-                      class="form-select mb-2"
-                    ></select>
-                    <select
-                      id="info-district"
-                      class="form-select mb-2"
-                      disabled
-                    ></select>
-                    <select
-                      id="info-ward"
-                      class="form-select mb-2"
-                      disabled
-                    ></select>
+                    <div class="row g-2 mb-2">
+                      <div class="col-md-4">
+                        <select
+                          id="info-province"
+                          class="form-select"
+                        ></select>
+                      </div>
+                      <div class="col-md-4">
+                        <select
+                          id="info-district"
+                          class="form-select"
+                          disabled
+                        ></select>
+                      </div>
+                      <div class="col-md-4">
+                        <select
+                          id="info-ward"
+                          class="form-select"
+                          disabled
+                        ></select>
+                      </div>
+                    </div>
                     <input
                       type="text"
                       id="info-street"
@@ -190,7 +235,7 @@
                   <div class="col-12 mt-4 text-end">
                     <button
                       type="submit"
-                      class="btn btn-primary px-4 py-2 rounded-pill fw-bold"
+                      class="btn btn-hp-primary px-4 py-2 rounded-pill fw-bold"
                     >
                       <i class="fa-regular fa-floppy-disk me-2"></i>Lưu thay đổi
                     </button>
@@ -280,7 +325,7 @@
                 <div class="text-end">
                   <button
                     type="submit"
-                    class="btn btn-primary px-4 py-2 rounded-pill fw-bold"
+                    class="btn btn-hp-primary px-4 py-2 rounded-pill fw-bold"
                   >
                     <i class="fa-solid fa-shield-halved me-2"></i>Cập nhật mật
                     khẩu

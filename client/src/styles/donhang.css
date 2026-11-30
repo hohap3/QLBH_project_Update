@@ -17,8 +17,10 @@ body, input, button, select, textarea {
 /* Header Section */
 .page-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 10px;
 }
 
 .btn-export {
@@ -42,14 +44,25 @@ body, input, button, select, textarea {
   transform: translateY(-1px);
 }
 
-/* Search & Filter Bar - Tối ưu padding */
+/* Search & Filter Bar - Tối ưu padding + Responsive Mobile */
 .toolbar {
   background: #ffffff;
   border-radius: 12px;
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
   border: 1px solid var(--hp-border);
+}
+
+@media (max-width: 575.98px) {
+  .toolbar {
+    flex-direction: column;
+  }
+  .toolbar .filter-select {
+    width: 100%;
+    min-width: 0;
+  }
 }
 
 .search-wrapper {

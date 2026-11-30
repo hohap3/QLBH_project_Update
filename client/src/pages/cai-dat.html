@@ -1,5 +1,7 @@
-<div class="card shadow-sm border-0 p-4 mb-4">
-  <h4 class="mb-4">Thông tin cá nhân</h4>
+<div class="container-fluid px-3 px-md-4 py-3">
+<div class="card shadow-sm border-0 p-4 mb-4" style="border-radius: 16px">
+  <h4 class="fw-bold text-dark mb-1">Thông tin cá nhân</h4>
+  <p class="text-muted small mb-4">Cập nhật thông tin liên hệ tài khoản quản trị / nhân viên.</p>
   <form id="profileForm">
     <div class="row g-3">
       <div class="col-md-6">
@@ -61,8 +63,8 @@
       <div class="col-12 mt-4">
         <button
           type="submit"
-          class="btn btn-primary px-4"
-          style="background: #6138ff; border: none"
+          class="btn text-white px-4 py-2 fw-semibold rounded-pill shadow-sm"
+          style="background: linear-gradient(135deg, #d70018 0%, #b30014 100%); border: none"
         >
           <i class="fa-solid fa-floppy-disk me-2"></i>Lưu thay đổi
         </button>
@@ -71,19 +73,20 @@
   </form>
 </div>
 
-<div class="card shadow-sm border-0 p-4">
-  <h4 class="mb-4">Hệ thống</h4>
+<div class="card shadow-sm border-0 p-4" style="border-radius: 16px">
+  <h4 class="fw-bold text-dark mb-3">Hệ thống</h4>
   <div class="list-group list-group-flush">
     <div
-      class="list-group-item d-flex justify-content-between align-items-center px-0"
+      class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2 px-0"
     >
       <div>
-        <h6 class="mb-0 text-danger">Đăng xuất</h6>
+        <h6 class="mb-0 text-danger fw-bold">Đăng xuất</h6>
         <small class="text-muted">Thoát khỏi phiên làm việc hiện tại.</small>
       </div>
-      <button class="btn btn-outline-danger" id="btnLogout">
+      <button class="btn btn-outline-danger rounded-pill px-4" id="btnLogout">
         <i class="fa-solid fa-right-from-bracket me-2"></i>Đăng xuất
       </button>
     </div>
   </div>
+</div>
 </div>

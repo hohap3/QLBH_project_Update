@@ -42,7 +42,7 @@ function showLoginAlert() {
     icon: "warning",
     title: "Thông báo!",
     text: "Vui lòng đăng nhập để truy cập hồ sơ!",
-    confirmButtonColor: "#6138ff",
+    confirmButtonColor: "#d70018",
   }).then(() => {
     window.location.href = "/src/pages/login.html";
   });
@@ -125,11 +125,38 @@ async function loadUserProfile(maND, token) {
     const sidebarFullname = document.getElementById("sidebar-fullname");
     const sidebarUsername = document.getElementById("sidebar-username");
     const sidebarPoints = document.getElementById("sidebar-points");
+    const sidebarAvatar = document.getElementById("sidebar-avatar-initials");
+    const sidebarTier = document.getElementById("sidebar-tier-badge");
+
+    const displayName = data.hoten || data.tendangnhap || "HP";
+    const pointsVal = Number(data.diemtichluy || 0);
 
     if (sidebarFullname)
       sidebarFullname.innerText = data.hoten || "Chưa cập nhật";
     if (sidebarUsername) sidebarUsername.innerText = `@${data.tendangnhap}`;
-    if (sidebarPoints) sidebarPoints.innerText = data.diemtichluy || 0;
+    if (sidebarPoints) sidebarPoints.innerText = pointsVal.toLocaleString("vi-VN");
+    if (sidebarAvatar) {
+      const initials = displayName
+        .trim()
+        .split(/\s+/)
+        .map((w) => w[0])
+        .join("")
+        .toUpperCase()
+        .slice(0, 2);
+      sidebarAvatar.innerText = initials || "HP";
+    }
+    if (sidebarTier) {
+      if (pointsVal >= 100) {
+        sidebarTier.innerHTML = '<i class="fa-solid fa-crown me-1"></i> HP VIP';
+        sidebarTier.style.background = "#fef3c7";
+        sidebarTier.style.color = "#b45309";
+      } else {
+        sidebarTier.innerHTML =
+          '<i class="fa-solid fa-star me-1"></i> HP Member';
+        sidebarTier.style.background = "#fff1f2";
+        sidebarTier.style.color = "#d70018";
+      }
+    }
 
     // Điền dữ liệu vào Form thông tin chi tiết
     document.getElementById("info-username").value = data.tendangnhap;
@@ -215,7 +242,7 @@ async function loadUserProfile(maND, token) {
       text:
         err.response?.data?.message ||
         "Có lỗi xảy ra khi lấy thông tin từ máy chủ!",
-      confirmButtonColor: "#6138ff",
+      confirmButtonColor: "#d70018",
     });
   }
 }
@@ -377,7 +404,7 @@ function initUIEvents(maND, token) {
           icon: "warning",
           title: "Thiếu thông tin địa chỉ",
           text: "Vui lòng nhập đầy đủ Số nhà kèm chọn Tỉnh, Huyện, Xã để lưu định dạng vị trí!",
-          confirmButtonColor: "#6138ff",
+          confirmButtonColor: "#d70018",
         });
         hasError = true;
       }
@@ -406,7 +433,7 @@ function initUIEvents(maND, token) {
           icon: "success",
           title: "Thành công!",
           text: "Thông tin cá nhân đã được cập nhật!",
-          confirmButtonColor: "#6138ff",
+          confirmButtonColor: "#d70018",
         }).then(() => {
           const userSession = JSON.parse(localStorage.getItem("hpstore_user"));
           if (userSession) {
@@ -446,7 +473,7 @@ function initUIEvents(maND, token) {
             icon: "error",
             title: "Lỗi hệ thống!",
             text: serverMsg || "Không thể cập nhật thông tin lúc này.",
-            confirmButtonColor: "#6138ff",
+            confirmButtonColor: "#d70018",
           });
         }
       }
@@ -748,7 +775,7 @@ function initUIEvents(maND, token) {
             title: "Thất bại!",
             text:
               serverMsg || "Không thể gửi mã OTP đổi mật khẩu. Vui lòng thử lại!",
-            confirmButtonColor: "#6138ff",
+            confirmButtonColor: "#d70018",
           });
         }
       }
