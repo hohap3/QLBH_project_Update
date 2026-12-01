@@ -1,5 +1,8 @@
 const express = require("express");
 const cors = require("cors");
+const helmet = require("helmet");
+const compression = require("compression");
+const rateLimit = require("express-rate-limit");
 const authRoutes = require("./routes/authRoutes"); // Kiểm tra đường dẫn này
 const userRoutes = require("./routes/userRoutes");
 const productManagerRoutes = require("./routes/productManagerRoutes");
@@ -23,9 +26,70 @@ const path = require("path");
 
 const app = express();
 
+// Tin tưởng 1 lớp proxy (Render / Vercel) để đọc đúng IP thực của người dùng
+app.set("trust proxy", 1);
+
+// 1. Bảo mật HTTP Headers (cho phép tải ảnh tĩnh cross-origin từ /uploads)
+app.use(
+  helmet({
+    crossOriginResourcePolicy: false,
+  }),
+);
+
+// 2. Nén Gzip phản hồi JSON/HTML giúp tăng tốc độ tải API
+app.use(compression());
+
+// 3. Giới hạn tần suất request (chống spam OTP & brute-force đăng nhập)
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút!",
+  },
+});
+
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message:
+      "Quá nhiều lần thử đăng nhập từ thiết bị này. Vui lòng thử lại sau 15 phút!",
+  },
+});
+
+const otpLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message:
+      "Bạn đã yêu cầu mã OTP quá nhiều lần. Vui lòng đợi 15 phút trước khi thử lại!",
+  },
+});
+
 // Middleware (Phải đặt TRƯỚC Routes)
 app.use(cors());
 app.use(express.json());
+app.use("/api", apiLimiter);
+app.use("/api/auth/login", loginLimiter);
+app.use(
+  [
+    "/api/auth/register",
+    "/api/auth/resend-otp",
+    "/api/auth/forgot-password",
+    "/api/profile/request-password-otp",
+    "/api/user/request-password-otp",
+  ],
+  otpLimiter,
+);
 
 // Routes
 app.use("/api/auth", authRoutes);
