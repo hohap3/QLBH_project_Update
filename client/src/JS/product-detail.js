@@ -668,7 +668,7 @@ function executeAddProductToCart(product, quantityToBuy) {
       text: "Bạn cần đăng nhập tài khoản thành viên để thêm sản phẩm vào giỏ hàng.",
       icon: "warning",
       confirmButtonText: "Đăng nhập ngay",
-      confirmButtonColor: "#d70018",
+      confirmButtonColor: "#2563eb",
     }).then((result) => {
       if (result.isConfirmed) window.location.href = "/src/pages/login.html";
     });
@@ -1295,7 +1295,7 @@ function setupStickyMobileBar() {
             showCancelButton: true,
             confirmButtonText: "Gửi phản hồi",
             cancelButtonText: "Hủy",
-            confirmButtonColor: "#d70018",
+            confirmButtonColor: "#2563eb",
             inputValidator: (v) =>
               !v || v.trim().length < 2
                 ? "Vui lòng nhập nội dung phản hồi!"

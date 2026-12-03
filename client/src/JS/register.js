@@ -296,14 +296,14 @@ function handleRegisterPage() {
         `,
         input: "text",
         inputPlaceholder: "Nhập mã OTP 6 chữ số...",
-        confirmButtonColor: "#d70018",
+        confirmButtonColor: "#2563eb",
         confirmButtonText: "Xác nhận & Tạo tài khoản",
         showCancelButton: true,
         cancelButtonText: "Đóng",
         allowOutsideClick: false,
         showLoaderOnConfirm: true,
         footer: `
-          <button type="button" id="swal-resend-reg-otp" class="btn btn-link btn-sm text-decoration-none fw-semibold" style="color: #d70018;" disabled>
+          <button type="button" id="swal-resend-reg-otp" class="btn btn-link btn-sm text-decoration-none fw-semibold" style="color: #2563eb;" disabled>
             <i class="fa-regular fa-clock me-1"></i> Gửi lại mã sau 60s
           </button>
         `,
@@ -407,7 +407,7 @@ function handleRegisterPage() {
             text:
               result.value.message ||
               "Tài khoản của bạn đã được tạo và kích hoạt thành công.",
-            confirmButtonColor: "#d70018",
+            confirmButtonColor: "#2563eb",
           }).then(() => {
             window.location.href = "/src/pages/login.html";
           });

@@ -118,7 +118,7 @@ export async function initUpdatePass() {
               placeholder="000000"
             />
             <div class="mt-2">
-              <button type="button" id="swal-admin-resend-otp" class="btn btn-link btn-sm text-decoration-none fw-semibold p-0" style="color: #d70018;" disabled>
+              <button type="button" id="swal-admin-resend-otp" class="btn btn-link btn-sm text-decoration-none fw-semibold p-0" style="color: #2563eb;" disabled>
                 <i class="fa-solid fa-rotate-right me-1"></i> Gửi lại mã OTP (60s)
               </button>
               <div id="swal-admin-resend-msg" class="small text-success mt-1 d-none"></div>
@@ -128,7 +128,7 @@ export async function initUpdatePass() {
           showCancelButton: true,
           confirmButtonText: "Xác nhận đổi mật khẩu",
           cancelButtonText: "Hủy",
-          confirmButtonColor: "#d70018",
+          confirmButtonColor: "#2563eb",
           showLoaderOnConfirm: true,
           allowOutsideClick: () => !Swal.isLoading(),
           didOpen: () => {
@@ -268,7 +268,7 @@ export async function initUpdatePass() {
             text:
               otpModal.value.message ||
               "Mật khẩu đã được cập nhật và email thông báo bảo mật đã gửi về hộp thư của bạn. Vui lòng đăng nhập lại.",
-            confirmButtonColor: "#d70018",
+            confirmButtonColor: "#2563eb",
             allowOutsideClick: false,
           });
 

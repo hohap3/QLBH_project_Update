@@ -54,7 +54,7 @@ export async function initCategoryManager() {
   const getCategoryVisual = (dm) => {
     const key = `${dm.madanhmuc || ""} ${dm.tendanhmuc || ""}`.toLowerCase();
     if (key.includes("phone") || key.includes("điện thoại") || key.includes("mobile")) {
-      return { icon: "fa-mobile-screen", bg: "#fff1f2", color: "#d70018" };
+      return { icon: "fa-mobile-screen", bg: "#eff6ff", color: "#2563eb" };
     }
     if (key.includes("laptop") || key.includes("macbook") || key.includes("máy tính")) {
       return { icon: "fa-laptop", bg: "#eff6ff", color: "#2563eb" };
@@ -74,7 +74,7 @@ export async function initCategoryManager() {
     if (key.includes("game") || key.includes("pc") || key.includes("màn hình") || key.includes("tv")) {
       return { icon: "fa-desktop", bg: "#eef2ff", color: "#4f46e5" };
     }
-    return { icon: "fa-layer-group", bg: "#fff1f2", color: "#d70018" };
+    return { icon: "fa-layer-group", bg: "#eff6ff", color: "#2563eb" };
   };
 
   const renderGrid = (data) => {

@@ -308,7 +308,7 @@ export function checkLoginStatus() {
             text: "Bạn có chắc chắn muốn rời khỏi tài khoản HP STORE?",
             icon: "question",
             showCancelButton: true,
-            confirmButtonColor: "#d90429",
+            confirmButtonColor: "#2563eb",
             cancelButtonColor: "#6c757d",
             confirmButtonText: "Đăng xuất",
             cancelButtonText: "Ở lại",

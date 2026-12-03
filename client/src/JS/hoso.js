@@ -42,7 +42,7 @@ function showLoginAlert() {
     icon: "warning",
     title: "Thông báo!",
     text: "Vui lòng đăng nhập để truy cập hồ sơ!",
-    confirmButtonColor: "#d70018",
+    confirmButtonColor: "#2563eb",
   }).then(() => {
     window.location.href = "/src/pages/login.html";
   });
@@ -153,8 +153,8 @@ async function loadUserProfile(maND, token) {
       } else {
         sidebarTier.innerHTML =
           '<i class="fa-solid fa-star me-1"></i> HP Member';
-        sidebarTier.style.background = "#fff1f2";
-        sidebarTier.style.color = "#d70018";
+        sidebarTier.style.background = "#eff6ff";
+        sidebarTier.style.color = "#2563eb";
       }
     }
 
@@ -242,7 +242,7 @@ async function loadUserProfile(maND, token) {
       text:
         err.response?.data?.message ||
         "Có lỗi xảy ra khi lấy thông tin từ máy chủ!",
-      confirmButtonColor: "#d70018",
+      confirmButtonColor: "#2563eb",
     });
   }
 }
@@ -404,7 +404,7 @@ function initUIEvents(maND, token) {
           icon: "warning",
           title: "Thiếu thông tin địa chỉ",
           text: "Vui lòng nhập đầy đủ Số nhà kèm chọn Tỉnh, Huyện, Xã để lưu định dạng vị trí!",
-          confirmButtonColor: "#d70018",
+          confirmButtonColor: "#2563eb",
         });
         hasError = true;
       }
@@ -433,7 +433,7 @@ function initUIEvents(maND, token) {
           icon: "success",
           title: "Thành công!",
           text: "Thông tin cá nhân đã được cập nhật!",
-          confirmButtonColor: "#d70018",
+          confirmButtonColor: "#2563eb",
         }).then(() => {
           const userSession = JSON.parse(localStorage.getItem("hpstore_user"));
           if (userSession) {
@@ -473,7 +473,7 @@ function initUIEvents(maND, token) {
             icon: "error",
             title: "Lỗi hệ thống!",
             text: serverMsg || "Không thể cập nhật thông tin lúc này.",
-            confirmButtonColor: "#d70018",
+            confirmButtonColor: "#2563eb",
           });
         }
       }
@@ -593,7 +593,7 @@ function initUIEvents(maND, token) {
               placeholder="000000"
             />
             <div class="mt-2">
-              <button type="button" id="swal-profile-resend-otp" class="btn btn-link btn-sm text-decoration-none fw-semibold p-0" style="color: #d70018;" disabled>
+              <button type="button" id="swal-profile-resend-otp" class="btn btn-link btn-sm text-decoration-none fw-semibold p-0" style="color: #2563eb;" disabled>
                 <i class="fa-solid fa-rotate-right me-1"></i> Gửi lại mã OTP (60s)
               </button>
               <div id="swal-profile-resend-msg" class="small text-success mt-1 d-none"></div>
@@ -603,7 +603,7 @@ function initUIEvents(maND, token) {
           showCancelButton: true,
           confirmButtonText: "Xác nhận đổi mật khẩu",
           cancelButtonText: "Hủy",
-          confirmButtonColor: "#d70018",
+          confirmButtonColor: "#2563eb",
           showLoaderOnConfirm: true,
           allowOutsideClick: () => !Swal.isLoading(),
           didOpen: () => {
@@ -743,7 +743,7 @@ function initUIEvents(maND, token) {
             text:
               otpModal.value.message ||
               "Mật khẩu đã được thay đổi và email thông báo đã gửi về hộp thư của bạn. Vui lòng đăng nhập lại!",
-            confirmButtonColor: "#d70018",
+            confirmButtonColor: "#2563eb",
             allowOutsideClick: false,
           }).then(() => {
             formPassword.reset();
@@ -775,7 +775,7 @@ function initUIEvents(maND, token) {
             title: "Thất bại!",
             text:
               serverMsg || "Không thể gửi mã OTP đổi mật khẩu. Vui lòng thử lại!",
-            confirmButtonColor: "#d70018",
+            confirmButtonColor: "#2563eb",
           });
         }
       }

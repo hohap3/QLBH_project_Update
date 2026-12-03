@@ -105,8 +105,8 @@ export function initSwalTheme() {
 
     .swal2-popup:not(.swal2-toast) .swal2-input:focus,
     .swal2-popup:not(.swal2-toast) .swal2-textarea:focus {
-      border-color: #d70018 !important;
-      box-shadow: 0 0 0 3px rgba(215, 0, 24, 0.12) !important;
+      border-color: #2563eb !important;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14) !important;
     }
 
     /* ─── Toast hiện đại ở góc trên bên phải ─── */
@@ -122,7 +122,7 @@ export function initSwalTheme() {
       padding: 0.85rem 1.1rem !important;
       background: #ffffff !important;
       border: 1px solid #e2e8f0 !important;
-      border-left: 4px solid #d70018 !important;
+      border-left: 4px solid #2563eb !important;
       box-shadow: 0 14px 36px -8px rgba(15, 23, 42, 0.2), 0 4px 12px -4px rgba(15, 23, 42, 0.08) !important;
       align-items: center !important;
       max-width: 380px !important;

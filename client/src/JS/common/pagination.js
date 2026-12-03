@@ -50,7 +50,7 @@ export function renderAdminPagination(
 
   const btnStyle = (active) =>
     active
-      ? "background-color:#d70018;border-color:#d70018;color:#fff;font-weight:700;min-width:34px;"
+      ? "background-color:#2563eb;border-color:#2563eb;color:#fff;font-weight:700;min-width:34px;"
       : "min-width:34px;color:#334155;";
 
   const listItemsHtml = `

@@ -156,7 +156,7 @@ async function handleStaffLogout() {
     title: "Đăng xuất khỏi hệ thống?",
     text: "Bạn sẽ cần đăng nhập lại để tiếp tục làm việc tại HP STORE.",
     showCancelButton: true,
-    confirmButtonColor: "#d70018",
+    confirmButtonColor: "#2563eb",
     cancelButtonColor: "#64748b",
     confirmButtonText: "Đăng xuất",
     cancelButtonText: "Ở lại",

@@ -592,7 +592,7 @@ function handleCheckoutRedirect() {
       icon: "warning",
       title: "Chưa chọn sản phẩm",
       text: "Vui lòng tích chọn ít nhất một sản phẩm trong giỏ hàng để tiến hành thanh toán!",
-      confirmButtonColor: "#d70018",
+      confirmButtonColor: "#2563eb",
     });
     return;
   }

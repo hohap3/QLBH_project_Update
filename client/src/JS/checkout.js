@@ -573,7 +573,7 @@ async function handleCheckoutSubmit(e) {
             </div>
           `,
           showCancelButton: true,
-          confirmButtonColor: "#d70018",
+          confirmButtonColor: "#2563eb",
           cancelButtonColor: "#64748b",
           confirmButtonText: "Đã chuyển khoản · Xem đơn hàng",
           cancelButtonText: "Về trang chủ",
@@ -632,7 +632,7 @@ async function handleCheckoutSubmit(e) {
           title: "Đặt hàng thành công!",
           html: `Cảm ơn bạn đã mua sắm tại HP STORE.<br>Mã đơn hàng của bạn là: <b>${createdOrderId}</b><br>Tổng thanh toán: <b class="text-danger">${serverTotalMoney.toLocaleString("vi-VN")} đ</b>`,
           showCancelButton: true,
-          confirmButtonColor: "#d70018",
+          confirmButtonColor: "#2563eb",
           cancelButtonColor: "#64748b",
           confirmButtonText: "Xem đơn hàng của tôi",
           cancelButtonText: "Tiếp tục mua sắm",

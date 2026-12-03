@@ -104,7 +104,7 @@ body, input, button, select, textarea {
 .kpi-card-interactive:hover {
   transform: translateY(-4px);
   box-shadow: 0 12px 25px rgba(15, 23, 42, 0.09) !important;
-  border-color: #d70018 !important;
+  border-color: #2563eb !important;
 }
 
 .kpi-card-interactive:active {

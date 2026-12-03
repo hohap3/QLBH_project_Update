@@ -170,7 +170,7 @@ async function handleAdminLogout() {
     title: "Đăng xuất khỏi quản trị?",
     text: "Bạn sẽ cần đăng nhập lại để truy cập trang quản trị HP STORE.",
     showCancelButton: true,
-    confirmButtonColor: "#d70018",
+    confirmButtonColor: "#2563eb",
     cancelButtonColor: "#64748b",
     confirmButtonText: "Đăng xuất",
     cancelButtonText: "Ở lại",

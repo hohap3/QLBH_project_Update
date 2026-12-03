@@ -459,7 +459,7 @@ window.reorderOrder = async function (maDonHang) {
         icon: "warning",
         title: "Không thể mua lại",
         text: "Các sản phẩm trong đơn hàng này hiện đã hết hàng.",
-        confirmButtonColor: "#d70018",
+        confirmButtonColor: "#2563eb",
       });
       return;
     }
@@ -474,7 +474,7 @@ window.reorderOrder = async function (maDonHang) {
       title: "Đã thêm vào giỏ hàng!",
       html: `Đã nạp lại <b>${addedCount} sản phẩm</b> từ đơn <b>${maDonHang}</b> vào giỏ hàng của bạn.${skippedHtml}`,
       showCancelButton: true,
-      confirmButtonColor: "#d70018",
+      confirmButtonColor: "#2563eb",
       cancelButtonColor: "#64748b",
       confirmButtonText: "Đến giỏ hàng ngay",
       cancelButtonText: "Ở lại trang này",
