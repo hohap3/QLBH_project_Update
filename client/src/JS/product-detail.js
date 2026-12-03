@@ -241,7 +241,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("product-detail-category").innerText = sp.tendanhmuc || "Công nghệ";
     document.getElementById("product-detail-name").innerText = sp.tensp;
     document.getElementById("product-detail-sold").innerText = sp.tongdaban || 0;
-    document.getElementById("product-detail-stock").innerText = sp.soluongton;
+    const cleanStock = Math.round(Number(sp.soluongton) || 0);
+  sp.soluongton = cleanStock;
+  document.getElementById("product-detail-stock").innerText =
+    cleanStock.toLocaleString("vi-VN");
 
     // Định dạng Giá bán & Giá gốc tham chiếu CellphoneS (giảm 10 - 15%)
     const giaban = Number(sp.giaban) || 0;
@@ -539,7 +542,7 @@ function renderFullArticle(product) {
     <div class="product-article-content">
       <!-- Khối tóm tắt đặc điểm nổi bật -->
       <div class="p-3 mb-4 rounded-3 border border-danger border-opacity-25" style="background: #fff8f8;">
-        <h6 class="fw-bold text-danger mb-2"><i class="fa-solid fa-sparkles me-2"></i>ĐẶC ĐIỂM NỔI BẬT CỦA ${tenSP.toUpperCase()}</h6>
+        <h6 class="fw-bold text-primary mb-2"><i class="fa-solid fa-sparkles me-2"></i>ĐẶC ĐIỂM NỔI BẬT CỦA ${tenSP.toUpperCase()}</h6>
         <ul class="mb-0 text-dark small ps-3" style="line-height: 1.8;">
           <li><b>Thiết kế sang trọng, độ hoàn thiện tinh xảo</b> từ vật liệu cao cấp, độ bền vượt chuẩn.</li>
           <li><b>Hiệu năng bứt phá</b> đáp ứng từ các tác vụ văn phòng, học tập đến sáng tạo nội dung và đồ họa nặng.</li>
@@ -829,13 +832,13 @@ async function loadRelatedProducts(categoryId, currentProductId) {
             </a>
             <div class="card-body d-flex flex-column justify-content-between p-3">
               <div>
-                <small class="text-danger fw-bold d-block mb-1" style="font-size: 0.75rem;">${sp.tendanhmuc || "Công nghệ"}</small>
+                <small class="text-primary fw-bold d-block mb-1" style="font-size: 0.75rem;">${sp.tendanhmuc || "Công nghệ"}</small>
                 <a href="product-detail.html?id=${sp.masp}" class="text-decoration-none text-dark">
                   <h6 class="card-title text-truncate fw-bold mb-1" style="font-size: 0.9rem;">${sp.tensp}</h6>
                 </a>
               </div>
               <div class="mt-2">
-                <h5 class="text-danger fw-bolder mb-2" style="font-size: 1rem;">${new Intl.NumberFormat("vi-VN").format(sp.giaban)}đ</h5>
+                <h5 class="text-primary fw-bolder mb-2" style="font-size: 1rem;">${new Intl.NumberFormat("vi-VN").format(sp.giaban)}đ</h5>
                 ${actionButtonHtml}
               </div>
             </div>
@@ -1041,10 +1044,10 @@ function setupStickyMobileBar() {
 
         const replyHtml = rv.phanhoi_admin
           ? `
-            <div class="mt-2 p-2 px-3 rounded-3 bg-danger-subtle bg-opacity-25 border border-danger-subtle small">
+            <div class="mt-2 p-2 px-3 rounded-3 bg-primary-subtle bg-opacity-25 border border-primary-subtle small">
               <div class="d-flex align-items-center justify-content-between mb-1">
                 <div>
-                  <span class="badge bg-danger me-1">HP STORE</span>
+                  <span class="badge bg-primary me-1">HP STORE</span>
                   <strong class="text-dark">${esc(rv.ten_admin || "Quản trị viên")}</strong>
                 </div>
                 <span class="text-muted" style="font-size: 11px;">${rv.ngayphanhoi ? new Date(rv.ngayphanhoi).toLocaleString("vi-VN") : ""}</span>

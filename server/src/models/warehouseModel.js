@@ -88,7 +88,11 @@ class WarehouseModel {
       }
 
       const dataQuery = `
-        SELECT gdk.*, sp.tensp, sp.donvitinh 
+        SELECT gdk.*,
+               gdk.soluong::int AS soluong,
+               gdk.tontruoc::int AS tontruoc,
+               gdk.tonsau::int AS tonsau,
+               sp.tensp, sp.donvitinh 
         FROM giaodichkho gdk
         JOIN sanpham sp ON gdk.masp = sp.masp
         ${whereClause}
@@ -124,7 +128,11 @@ class WarehouseModel {
   static async getTransactionsByProduct(maSP, makho = 'KHO_TONG') {
     try {
       const query = `
-        SELECT gdk.*, sp.tensp 
+        SELECT gdk.*,
+               gdk.soluong::int AS soluong,
+               gdk.tontruoc::int AS tontruoc,
+               gdk.tonsau::int AS tonsau,
+               sp.tensp 
         FROM giaodichkho gdk
         JOIN sanpham sp ON gdk.masp = sp.masp
         WHERE gdk.masp = $1 AND gdk.makho = $2

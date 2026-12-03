@@ -69,7 +69,7 @@ function syncFilterButtonsUI() {
   if (catContainer) {
     catContainer.querySelectorAll("button[data-cat]").forEach((btn) => {
       const active = btn.getAttribute("data-cat") === state.category;
-      btn.classList.toggle("btn-danger", active);
+      btn.classList.toggle("btn-primary", active);
       btn.classList.toggle("fw-semibold", active);
       btn.classList.toggle("btn-outline-secondary", !active);
     });
@@ -83,7 +83,7 @@ function syncFilterButtonsUI() {
       const max = btn.getAttribute("data-max") || "";
       const active = min === String(state.minPrice) && max === String(state.maxPrice);
       btn.classList.toggle("active", active);
-      btn.classList.toggle("btn-danger", active);
+      btn.classList.toggle("btn-primary", active);
       btn.classList.toggle("fw-semibold", active);
       btn.classList.toggle("btn-outline-secondary", !active);
     });
@@ -95,7 +95,7 @@ function syncFilterButtonsUI() {
     sortContainer.querySelectorAll(".sort-filter-btn").forEach((btn) => {
       const active = btn.getAttribute("data-sort") === state.sort;
       btn.classList.toggle("active", active);
-      btn.classList.toggle("btn-danger", active);
+      btn.classList.toggle("btn-primary", active);
       btn.classList.toggle("fw-semibold", active);
       btn.classList.toggle("btn-outline-secondary", !active);
     });
@@ -168,7 +168,7 @@ async function loadCategories() {
     const categories = Array.isArray(payload) ? payload : payload?.data || [];
 
     const html = [
-      `<button type="button" class="btn btn-sm btn-danger rounded-pill px-3 fw-semibold" data-cat="all">Tất cả</button>`,
+      `<button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold" data-cat="all">Tất cả</button>`,
       ...categories.map(
         (dm) =>
           `<button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-cat="${esc(dm.madanhmuc)}">${esc(dm.tendanhmuc)}</button>`,
@@ -234,7 +234,7 @@ async function fetchSearchResults() {
             <i class="fa-solid fa-box-open fs-1 opacity-50 mb-3 d-block"></i>
             <h5 class="fw-bold text-dark mb-1">Không tìm thấy sản phẩm phù hợp</h5>
             <p class="small mb-3">Hãy thử nhập từ khóa ngắn hơn (ví dụ: <strong>iPhone</strong>, <strong>Laptop</strong>, <strong>Tai nghe</strong>) hoặc xóa bớt bộ lọc.</p>
-            <button type="button" class="btn btn-danger btn-sm rounded-pill px-4 fw-semibold" id="btnEmptyResetSearch">
+            <button type="button" class="btn btn-primary btn-sm rounded-pill px-4 fw-semibold" id="btnEmptyResetSearch">
               <i class="fa-solid fa-rotate-left me-1"></i>Xem tất cả sản phẩm
             </button>
           </div>

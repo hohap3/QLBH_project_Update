@@ -141,7 +141,7 @@ export async function initOrderManager() {
     orderStatusTabs.querySelectorAll(".order-status-tab").forEach((tab) => {
       const isMatch = tab.getAttribute("data-status") === statusVal;
       tab.classList.toggle("active", isMatch);
-      tab.classList.toggle("btn-danger", isMatch);
+      tab.classList.toggle("btn-primary", isMatch);
       tab.classList.toggle("btn-outline-secondary", !isMatch);
     });
   };

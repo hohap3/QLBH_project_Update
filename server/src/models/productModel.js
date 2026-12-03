@@ -76,7 +76,7 @@ class ProductModel {
       let countQuery = "SELECT COUNT(*) as total FROM sanpham sp LEFT JOIN danhmuc dm ON sp.madanhmuc = dm.madanhmuc WHERE 1=1";
       let dataQuery = `
         SELECT sp.*, dm.tendanhmuc,
-          COALESCE((SELECT SUM(soluongton) FROM tonkho WHERE masp = sp.masp), 0) AS soluongton,
+          COALESCE((SELECT SUM(soluongton) FROM tonkho WHERE masp = sp.masp), 0)::int AS soluongton,
           COALESCE((SELECT SUM(soluong) FROM chitiet_donhang WHERE masp = sp.masp), 0)::int AS tongdaban,
           COALESCE((SELECT ROUND(AVG(sosao)::numeric, 1)::float FROM danhgia WHERE masp = sp.masp), 0) AS diemtrungbinh,
           COALESCE((SELECT COUNT(*)::int FROM danhgia WHERE masp = sp.masp), 0) AS sodanhgia
@@ -171,7 +171,7 @@ class ProductModel {
           sp.tensp, 
           sp.giaban, 
           sp.hinhanh, 
-          COALESCE((SELECT SUM(soluongton) FROM tonkho WHERE masp = sp.masp), 0) AS soluongton,
+          COALESCE((SELECT SUM(soluongton) FROM tonkho WHERE masp = sp.masp), 0)::int AS soluongton,
           dm.tendanhmuc
         FROM sanpham sp
         LEFT JOIN danhmuc dm ON sp.madanhmuc = dm.madanhmuc
@@ -193,8 +193,8 @@ class ProductModel {
       const result = await pool.query(
         `
         SELECT sp.*, dm.tendanhmuc, ncc.tenncc,
-          COALESCE((SELECT SUM(soluongton) FROM tonkho WHERE masp = sp.masp), 0) AS soluongton,
-          (SELECT COALESCE(SUM(soluong), 0) FROM chitiet_donhang WHERE masp = sp.masp) as tongdaban
+          COALESCE((SELECT SUM(soluongton) FROM tonkho WHERE masp = sp.masp), 0)::int AS soluongton,
+          (SELECT COALESCE(SUM(soluong), 0)::int FROM chitiet_donhang WHERE masp = sp.masp) as tongdaban
         FROM sanpham sp
         LEFT JOIN danhmuc dm ON sp.madanhmuc = dm.madanhmuc
         LEFT JOIN nhacungcap ncc ON sp.mancc = ncc.mancc
@@ -230,7 +230,7 @@ class ProductModel {
       const result = await pool.query(
         `
         SELECT sp.masp, sp.tensp, sp.giaban, sp.hinhanh, dm.tendanhmuc,
-          COALESCE((SELECT SUM(soluongton) FROM tonkho WHERE masp = sp.masp), 0) AS soluongton
+          COALESCE((SELECT SUM(soluongton) FROM tonkho WHERE masp = sp.masp), 0)::int AS soluongton
         FROM sanpham sp
         LEFT JOIN danhmuc dm ON sp.madanhmuc = dm.madanhmuc
         WHERE sp.madanhmuc = $1 AND sp.masp != $2

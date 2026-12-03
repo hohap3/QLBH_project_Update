@@ -449,7 +449,7 @@ function renderActiveFilterNotice(filters) {
     noticeEl.className = "mb-3 d-flex align-items-center justify-content-between p-2 px-3 bg-white border border-danger border-opacity-25 rounded-3 shadow-sm";
     noticeEl.innerHTML = `
       <div class="d-flex align-items-center gap-2">
-        <span class="badge bg-danger"><i class="fa-solid fa-filter me-1"></i> Đang lọc:</span>
+        <span class="badge bg-primary"><i class="fa-solid fa-filter me-1"></i> Đang lọc:</span>
         <span class="fw-bold text-dark fs-6">${labelText}</span>
       </div>
       <button class="btn btn-sm btn-outline-secondary rounded-pill py-1 px-3 text-dark fw-medium" onclick="window.clearProductFilters()">
@@ -468,7 +468,7 @@ function syncSortButtonsUI(activeSort = "default") {
   sortBar.querySelectorAll(".hp-sort-btn").forEach((btn) => {
     const isMatch = btn.getAttribute("data-sort") === activeSort;
     btn.classList.toggle("active", isMatch);
-    btn.classList.toggle("btn-danger", isMatch);
+    btn.classList.toggle("btn-primary", isMatch);
     btn.classList.toggle("fw-semibold", isMatch);
     btn.classList.toggle("btn-outline-secondary", !isMatch);
     btn.classList.toggle("fw-medium", !isMatch);
@@ -549,7 +549,7 @@ function renderPaginationUI(container, totalPages, currentPage, onPageChange) {
   for (let i = 1; i <= totalPages; i++) {
     const isActive = currentPage === i;
     html += `
-      <button class="btn btn-sm ${isActive ? "btn-danger fw-bold shadow-sm" : "btn-light border text-secondary"} rounded-circle mx-1" 
+      <button class="btn btn-sm ${isActive ? "btn-primary fw-bold shadow-sm" : "btn-light border text-secondary"} rounded-circle mx-1" 
               data-page="${i}" style="width: 32px; height: 32px; font-size: 13px;">${i}</button>
     `;
   }
@@ -586,7 +586,7 @@ async function initCategoryFilters() {
     
     // Nút Tất cả
     const btnAll = document.createElement("button");
-    btnAll.className = "btn btn-sm btn-danger rounded-pill px-3 fw-bold";
+    btnAll.className = "btn btn-sm btn-primary rounded-pill px-3 fw-bold";
     btnAll.innerText = "Tất cả";
     btnAll.dataset.id = "all";
     btnAll.onclick = function () {
@@ -643,7 +643,7 @@ function updateCategoryActiveState(activeBtn) {
   container.querySelectorAll("button").forEach((b) => {
     b.className = "btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold";
   });
-  activeBtn.className = "btn btn-sm btn-danger rounded-pill px-3 fw-bold";
+  activeBtn.className = "btn btn-sm btn-primary rounded-pill px-3 fw-bold";
 }
 
 // ─── 6. DỮ LIỆU VÀ LOGIC MEGA MENU FLYOUT ĐA CẤP CELLPHONES (Hình 4 & Hình 5) ───
