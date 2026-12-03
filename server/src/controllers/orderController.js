@@ -137,10 +137,25 @@ const orderController = {
       }
 
       // Nếu là khách hàng, kiểm tra xem đơn này có phải do họ đặt không
-      if (req.user.role === "Client" && order.mand !== currentUserId) {
+      if (
+        req.user.role === "Client" &&
+        String(order.mand || "") !== String(currentUserId || "")
+      ) {
         return res.status(403).json({
           success: false,
           message: "Bạn không có quyền hủy đơn hàng của người khác.",
+        });
+      }
+
+      // Chặn tự hủy nếu đơn đã thanh toán chuyển khoản QR thành công
+      if (
+        req.user.role === "Client" &&
+        String(order.ghichu || "").includes("Đã thanh toán QR")
+      ) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Đơn hàng đã thanh toán chuyển khoản QR thành công. Vui lòng liên hệ Hotline 1800.6868 để được hỗ trợ hủy và hoàn tiền!",
         });
       }
 

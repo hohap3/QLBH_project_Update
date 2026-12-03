@@ -663,11 +663,12 @@ async function handleCheckoutSubmit(e) {
         if (!BANK_CONFIG.accountNo) {
           await loadBankConfigFromServer();
         }
+        const userToken = userData?.token || localStorage.getItem("token") || "";
         await showQrPaymentModal({
           orderId: createdOrderId,
           amount: serverTotalMoney,
           bankConfig: BANK_CONFIG,
-          confirmButtonText: "Đã chuyển khoản · Xem đơn hàng",
+          confirmButtonText: "Thanh toán sau · Xem đơn hàng",
           cancelButtonText: "Về trang chủ",
           onConfirmManual: () => {
             window.location.href = "/src/pages/order-history.html";
@@ -675,6 +676,53 @@ async function handleCheckoutSubmit(e) {
           onCancel: () => {
             window.location.href = "/";
           },
+          onCancelOrder: userToken
+            ? async (maDonHang) => {
+                const ask = await Swal.fire({
+                  title: "Hủy đơn hàng này?",
+                  text: `Bạn có chắc muốn hủy đơn ${maDonHang} không? Tồn kho sẽ được hoàn lại ngay lập tức.`,
+                  icon: "warning",
+                  showCancelButton: true,
+                  confirmButtonColor: "#dc3545",
+                  cancelButtonColor: "#64748b",
+                  confirmButtonText: "Đồng ý hủy đơn",
+                  cancelButtonText: "Quay lại",
+                });
+                if (!ask.isConfirmed) {
+                  window.location.href = "/src/pages/order-history.html";
+                  return;
+                }
+                try {
+                  const res = await axios.patch(
+                    `${BASE_URL}/orders/cancel/${encodeURIComponent(maDonHang)}`,
+                    {},
+                    { headers: { Authorization: `Bearer ${userToken}` } },
+                  );
+                  if (res.data?.success) {
+                    await Swal.fire({
+                      icon: "success",
+                      title: "Đã hủy đơn hàng",
+                      text: `Đơn hàng ${maDonHang} đã được hủy thành công.`,
+                      confirmButtonColor: "#2563eb",
+                    });
+                    window.location.href = "/src/pages/order-history.html";
+                  } else {
+                    Swal.fire(
+                      "Không thể hủy",
+                      res.data?.message || "Đơn hàng không thể hủy lúc này.",
+                      "error",
+                    );
+                  }
+                } catch (cancelErr) {
+                  Swal.fire(
+                    "Lỗi hủy đơn",
+                    cancelErr.response?.data?.message ||
+                      "Không thể hủy đơn hàng lúc này.",
+                    "error",
+                  );
+                }
+              }
+            : null,
         });
       } else {
         Swal.fire({

@@ -219,17 +219,33 @@ function renderOrdersToUI(ordersList) {
         minute: "2-digit",
       });
 
+      const noteStr = String(order.ghichu || "");
+      const payMethod = String(order.phuongthucthanhtoan || "").toUpperCase();
+      const payStatus = String(order.trangthaithanhtoan || "").toLowerCase();
+      const isBankTransfer =
+        payMethod.includes("CHUYEN") || payMethod.includes("BANK") || payMethod.includes("QR");
+      const isQrPaid =
+        noteStr.includes("Đã thanh toán QR") || payStatus === "đã thanh toán";
+      const isUnderpaid = noteStr.includes("Cảnh báo CK thiếu");
+      const isPendingOrder = ["Chờ xử lý", "Chờ xác nhận", "Chờ Xác Nhận"].includes(
+        String(order.trangthai || "").trim(),
+      );
+
       let statusBadgeHTML = "";
       let actionButtonsHTML = "";
 
       switch (order.trangthai) {
+        case "Chờ xử lý":
         case "Chờ xác nhận":
-          statusBadgeHTML = `<span class="badge-status fw-bold" style="background-color: #fffbeb; color: #b45309; border: 1px solid #fcd34d; padding: 6px 14px; border-radius: 20px; font-size: 0.85rem;"><i class="fa-solid fa-clock-rotate-left me-1"></i> Chờ xác nhận</span>`;
-          actionButtonsHTML = `
-            <button class="btn btn-outline-danger px-3" style="border-radius: 8px;" onclick="window.cancelOrder('${order.madonhang}')">
-                <i class="fa-solid fa-trash-can me-1"></i> Hủy đơn
-            </button>
-          `;
+        case "Chờ Xác Nhận":
+          statusBadgeHTML = `<span class="badge-status fw-bold" style="background-color: #fffbeb; color: #b45309; border: 1px solid #fcd34d; padding: 6px 14px; border-radius: 20px; font-size: 0.85rem;"><i class="fa-solid fa-clock-rotate-left me-1"></i> ${order.trangthai}</span>`;
+          if (!isQrPaid) {
+            actionButtonsHTML = `
+              <button class="btn btn-outline-danger px-3" style="border-radius: 8px;" onclick="window.cancelOrder('${order.madonhang}')">
+                  <i class="fa-solid fa-trash-can me-1"></i> Hủy đơn
+              </button>
+            `;
+          }
           break;
         case "Đang xử lý":
           statusBadgeHTML = `<span class="badge-status fw-bold" style="background-color: #fffbeb; color: #b45309; border: 1px solid #fcd34d; padding: 6px 14px; border-radius: 20px; font-size: 0.85rem;"><i class="fa-solid fa-spinner fa-spin me-1"></i> Đang xử lý</span>`;
@@ -303,26 +319,17 @@ function renderOrdersToUI(ordersList) {
         "vi-VN",
       );
 
-      const noteStr = String(order.ghichu || "");
-      const payMethod = String(order.phuongthucthanhtoan || "").toUpperCase();
-      const payStatus = String(order.trangthaithanhtoan || "").toLowerCase();
-      const isBankTransfer =
-        payMethod.includes("CHUYEN") || payMethod.includes("BANK") || payMethod.includes("QR");
-      const isQrPaid =
-        noteStr.includes("Đã thanh toán QR") || payStatus === "đã thanh toán";
-      const isUnderpaid = noteStr.includes("Cảnh báo CK thiếu");
-
       let paymentPillHTML = "";
       if (isQrPaid) {
         paymentPillHTML = `<span class="badge rounded-pill fw-semibold" style="background:#ecfdf5; color:#047857; border:1px solid #6ee7b7; padding:6px 12px; font-size:0.78rem;"><i class="fa-solid fa-circle-check me-1"></i>Đã thanh toán QR</span>`;
       } else if (isUnderpaid) {
         paymentPillHTML = `<span class="badge rounded-pill fw-semibold" style="background:#fffbeb; color:#b45309; border:1px solid #fcd34d; padding:6px 12px; font-size:0.78rem;"><i class="fa-solid fa-triangle-exclamation me-1"></i>CK thiếu tiền</span>`;
-      } else if (isBankTransfer && order.trangthai === "Chờ xác nhận") {
+      } else if (isBankTransfer && isPendingOrder) {
         paymentPillHTML = `<span class="badge rounded-pill fw-semibold" style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; padding:6px 12px; font-size:0.78rem;"><i class="fa-solid fa-qrcode me-1"></i>Chờ chuyển khoản QR</span>`;
       }
 
       const payQrAgainBtnHTML =
-        isBankTransfer && !isQrPaid && order.trangthai === "Chờ xác nhận"
+        isBankTransfer && !isQrPaid && isPendingOrder
           ? `<button class="btn btn-primary px-3 fw-semibold" style="border-radius: 8px;" onclick="window.openQrPaymentModal('${order.madonhang}', ${Number(order.tongtien) || 0})">
                 <i class="fa-solid fa-qrcode me-1"></i> Quét QR thanh toán
              </button>`
@@ -383,7 +390,7 @@ window.openQrPaymentModal = async function (maDonHang, tongTien) {
   await showQrPaymentModal({
     orderId: maDonHang,
     amount: tongTien,
-    confirmButtonText: "Đã chuyển khoản · Cập nhật danh sách",
+    confirmButtonText: "Thanh toán sau · Cập nhật danh sách",
     cancelButtonText: "Đóng",
     onPaidSuccess: () => {
       window.location.reload();
@@ -392,6 +399,9 @@ window.openQrPaymentModal = async function (maDonHang, tongTien) {
       window.location.reload();
     },
     onCancel: () => {},
+    onCancelOrder: async (id) => {
+      await window.cancelOrder(id);
+    },
   });
 };
 

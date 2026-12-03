@@ -17,7 +17,8 @@ export async function showQrPaymentModal({
   onPaidSuccess = null,
   onConfirmManual = null,
   onCancel = null,
-  confirmButtonText = "Đã chuyển khoản · Xem đơn hàng",
+  onCancelOrder = null,
+  confirmButtonText = "Thanh toán sau · Xem đơn hàng",
   cancelButtonText = "Về trang chủ",
 }) {
   let cfg = bankConfig;
@@ -233,6 +234,15 @@ export async function showQrPaymentModal({
         </div>
 
         ${liveStatusBanner}
+        ${
+          typeof onCancelOrder === "function"
+            ? `<div class="mt-2">
+                 <button type="button" id="btnCancelQrOrder" class="btn btn-link btn-sm text-danger text-decoration-none p-0" style="font-size: 0.82rem;">
+                   <i class="fa-solid fa-trash-can me-1"></i>Đổi ý? Hủy đơn hàng này
+                 </button>
+               </div>`
+            : ""
+        }
       </div>
     `,
     showCancelButton: Boolean(cancelButtonText),
@@ -290,6 +300,17 @@ export async function showQrPaymentModal({
       if (checkBtn) {
         checkBtn.addEventListener("click", () => {
           void checkPaymentOnce(true);
+        });
+      }
+
+      // Hủy đơn ngay từ modal QR (nếu khách đổi ý trước khi chuyển khoản)
+      const cancelOrderBtn = popup.querySelector("#btnCancelQrOrder");
+      if (cancelOrderBtn && typeof onCancelOrder === "function") {
+        cancelOrderBtn.addEventListener("click", async () => {
+          stopTimers();
+          autoPaidHandled = true;
+          Swal.close();
+          await onCancelOrder(orderCodeClean);
         });
       }
 

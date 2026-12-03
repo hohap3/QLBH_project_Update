@@ -270,7 +270,7 @@ const Order = {
     try {
       const pool = await poolPromise;
       const query = `
-        SELECT dh.madonhang, dh.makho, kh.mand, dh.trangthai 
+        SELECT dh.madonhang, dh.makho, COALESCE(dh.manguoidung, kh.mand) AS mand, dh.trangthai, dh.ghichu
         FROM donhang dh
         LEFT JOIN khachhang kh ON dh.makh = kh.makh
         WHERE dh.madonhang = $1
@@ -299,6 +299,7 @@ const Order = {
     const pool = await poolPromise;
     const client = await pool.connect();
     try {
+      await client.query("SET search_path TO qlbh, public");
       await client.query("BEGIN");
 
       // Lấy thông tin kho xuất của đơn hàng
@@ -307,6 +308,18 @@ const Order = {
 
       const updateOrderQuery = `UPDATE donhang SET trangthai = 'Đã hủy' WHERE madonhang = $1`;
       await client.query(updateOrderQuery, [madonhang]);
+
+      // Đồng bộ trạng thái hủy sang bảng thanhtoan
+      await client.query("SAVEPOINT sp_cancel_payment");
+      try {
+        await client.query(
+          `UPDATE thanhtoan SET trangthai = 'Đã hủy' WHERE madonhang = $1 AND LOWER(COALESCE(trangthai, '')) <> 'đã thanh toán'`,
+          [madonhang]
+        );
+        await client.query("RELEASE SAVEPOINT sp_cancel_payment");
+      } catch (payErr) {
+        await client.query("ROLLBACK TO SAVEPOINT sp_cancel_payment");
+      }
 
       if (productsList && productsList.length > 0) {
         for (const item of productsList) {
