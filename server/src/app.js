@@ -21,6 +21,8 @@ const warehouseRoutes = require("./routes/warehouseRoutes");
 const wishlistRoutes = require("./routes/wishlistRoutes");
 const cartRoutes = require("./routes/cartRoutes");
 const reviewRoutes = require("./routes/reviewRoutes");
+const aiChatRoutes = require("./routes/aiChatRoutes");
+const voucherRoutes = require("./routes/voucherRoutes");
 
 const path = require("path");
 
@@ -75,6 +77,18 @@ const otpLimiter = rateLimit({
   },
 });
 
+const aiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 25,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message:
+      "Bạn đã hỏi Trợ lý AI khá nhiều câu liên tiếp. Vui lòng đợi vài phút rồi tiếp tục nhé!",
+  },
+});
+
 // Middleware (Phải đặt TRƯỚC Routes)
 app.use(cors());
 app.use(express.json());
@@ -116,6 +130,8 @@ app.use("/api/warehouse", warehouseRoutes);
 app.use("/api/wishlist", wishlistRoutes);
 app.use("/api/cart", cartRoutes);
 app.use("/api/reviews", reviewRoutes);
+app.use("/api/ai", aiLimiter, aiChatRoutes);
+app.use("/api/vouchers", voucherRoutes);
 
 // Test route
 app.get("/", (req, res) => {

@@ -359,6 +359,126 @@ function renderCheckoutSummary() {
   }
 
   updateFinalTotalDisplay();
+  initCheckoutVoucherSection();
+}
+
+let appliedPromoCode = null;
+let appliedPromoDiscount = 0;
+
+async function initCheckoutVoucherSection() {
+  const inputEl = document.getElementById("checkout-voucher-input");
+  const applyBtn = document.getElementById("btn-apply-voucher");
+  const msgEl = document.getElementById("checkout-voucher-msg");
+  const chipsContainer = document.getElementById("checkout-public-vouchers");
+  const voucherRow = document.getElementById("checkout-voucher-row");
+  const voucherFeeEl = document.getElementById("checkout-promo-voucher-fee");
+
+  if (!inputEl || !applyBtn) return;
+
+  const setMsg = (text, isSuccess = false) => {
+    if (!msgEl) return;
+    if (!text) {
+      msgEl.className = "small mt-1 d-none";
+      msgEl.innerHTML = "";
+      return;
+    }
+    msgEl.className = `small mt-1 ${isSuccess ? "text-success fw-semibold" : "text-danger"}`;
+    msgEl.innerHTML = text;
+  };
+
+  const clearAppliedVoucher = () => {
+    appliedPromoCode = null;
+    appliedPromoDiscount = 0;
+    if (voucherRow) voucherRow.classList.add("d-none");
+    if (voucherFeeEl) voucherFeeEl.innerText = "0 đ";
+    setMsg("");
+    updateFinalTotalDisplay();
+  };
+
+  const applyCode = async (rawCode) => {
+    const code = String(rawCode || "").trim().toUpperCase();
+    if (!code) {
+      clearAppliedVoucher();
+      return;
+    }
+    inputEl.value = code;
+    applyBtn.disabled = true;
+    applyBtn.innerText = "...";
+
+    try {
+      const res = await axios.post(`${BASE_URL}/vouchers/validate`, {
+        code,
+        orderTotal: baseTotalMoney,
+      });
+      if (res.data?.success) {
+        appliedPromoCode = res.data.voucher?.mavoucher || code;
+        appliedPromoDiscount = Number(res.data.discount || 0);
+        if (voucherRow) voucherRow.classList.remove("d-none");
+        if (voucherFeeEl) {
+          voucherFeeEl.innerText = `-${appliedPromoDiscount.toLocaleString("vi-VN")} đ (${appliedPromoCode})`;
+        }
+        setMsg(
+          `<i class="fa-solid fa-circle-check me-1"></i>${res.data.message} <button type="button" id="btnRemoveVoucher" class="btn btn-link btn-sm p-0 ms-2 text-danger text-decoration-none">Gỡ mã</button>`,
+          true,
+        );
+        const rmBtn = document.getElementById("btnRemoveVoucher");
+        if (rmBtn) {
+          rmBtn.onclick = () => {
+            inputEl.value = "";
+            clearAppliedVoucher();
+          };
+        }
+        updateFinalTotalDisplay();
+      }
+    } catch (err) {
+      appliedPromoCode = null;
+      appliedPromoDiscount = 0;
+      if (voucherRow) voucherRow.classList.add("d-none");
+      updateFinalTotalDisplay();
+      setMsg(
+        `<i class="fa-solid fa-circle-exclamation me-1"></i>${err.response?.data?.message || "Mã giảm giá không hợp lệ!"}`,
+        false,
+      );
+    } finally {
+      applyBtn.disabled = false;
+      applyBtn.innerText = "Áp dụng";
+    }
+  };
+
+  applyBtn.onclick = () => applyCode(inputEl.value);
+  inputEl.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      applyCode(inputEl.value);
+    }
+  });
+
+  // Tải các mã công khai đang hoạt động để khách bấm chọn 1-click
+  if (chipsContainer) {
+    try {
+      const res = await axios.get(`${BASE_URL}/vouchers/public`);
+      const list = res.data?.data || [];
+      if (list.length > 0) {
+        chipsContainer.innerHTML = list
+          .slice(0, 4)
+          .map((v) => {
+            const label =
+              v.loaigiam === "PERCENT"
+                ? `-${v.giatrigiam}%`
+                : `-${Math.round(v.giatrigiam / 1000)}K`;
+            return `<button type="button" class="btn btn-outline-primary btn-sm rounded-pill py-0 px-2 checkout-voucher-chip" data-code="${v.mavoucher}" style="font-size:11.5px;" title="${v.tenvoucher}">
+              <i class="fa-solid fa-tag me-1"></i>${v.mavoucher} (${label})
+            </button>`;
+          })
+          .join("");
+        chipsContainer.querySelectorAll(".checkout-voucher-chip").forEach((btn) => {
+          btn.onclick = () => applyCode(btn.getAttribute("data-code"));
+        });
+      }
+    } catch {
+      // Bỏ qua nếu chưa tải được danh sách gợi ý
+    }
+  }
 }
 
 function updateFinalTotalDisplay() {
@@ -380,7 +500,7 @@ function updateFinalTotalDisplay() {
 
   const finalTotal = Math.max(
     0,
-    baseTotalMoney + shipFee - voucherDiscountAmount,
+    baseTotalMoney + shipFee - voucherDiscountAmount - appliedPromoDiscount,
   );
 
   const totalEl = document.getElementById("checkout-total");
@@ -471,7 +591,8 @@ async function handleCheckoutSubmit(e) {
     DiaChi: address,
     PhuongThucThanhToan: paymentMethod,
     PointsToDeduct: discountInfo.pointsToDeduct,
-    TongGiamGia: discountInfo.amount,
+    TongGiamGia: discountInfo.amount + appliedPromoDiscount,
+    MaVoucher: appliedPromoCode,
     ChiTiet: checkoutCart.map((item) => {
       const giaBan = parseFloat(item.GiaBan || item.giaban) || 0;
       const soLuong = parseInt(item.SoLuong || item.soluong) || 0;

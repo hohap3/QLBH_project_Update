@@ -14,6 +14,7 @@ const createCheckoutOrder = async (req, res) => {
       PhiVanChuyen,
       PointsToDeduct,
       TongGiamGia,
+      MaVoucher,
       GhiChu,
       ChiTiet,
     } = req.body;
@@ -57,6 +58,7 @@ const createCheckoutOrder = async (req, res) => {
       GhiChu: GhiChu ? String(GhiChu).trim() : null,
       PointsToDeduct: Math.max(0, parseInt(PointsToDeduct, 10) || 0),
       TongGiamGia: Math.max(0, parseFloat(TongGiamGia) || 0),
+      MaVoucher: MaVoucher ? String(MaVoucher).trim().toUpperCase() : null,
       ChiTiet: ChiTiet.map((item) => ({
         MaSP: String(item.MaSP || item.masp || "").trim(),
         SoLuong: parseInt(item.SoLuong || item.soluong, 10) || 0,

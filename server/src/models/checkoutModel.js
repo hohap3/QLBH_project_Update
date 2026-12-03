@@ -1,6 +1,7 @@
 // src/models/checkoutModel.js
 const { pool } = require("../config/database");
 const crypto = require("crypto");
+const VoucherModel = require("./voucherModel");
 
 // Bảng quy đổi điểm thưởng chuẩn phía Server (chống sửa giá/giảm giá từ Client)
 const POINT_DISCOUNT_TIERS = {
@@ -154,21 +155,46 @@ class CheckoutModel {
         }
       }
 
-      // 5. Tính tổng tiền chuẩn phía Server (bao gồm Phí vận chuyển)
+      // 5. Xác thực & trừ lượt Mã giảm giá (Voucher) trong Transaction (FOR UPDATE chống vượt lượt)
+      let voucherDiscount = 0;
+      let appliedVoucherCode = null;
+      if (checkoutData.MaVoucher) {
+        try {
+          const vRes = await VoucherModel.consumeVoucherInTx(
+            client,
+            checkoutData.MaVoucher,
+            rawTotal,
+          );
+          if (vRes.applied) {
+            voucherDiscount = vRes.discount;
+            appliedVoucherCode = vRes.code;
+          }
+        } catch (vErr) {
+          throw createBusinessError(vErr.message);
+        }
+      }
+
+      // 6. Tính tổng tiền chuẩn phía Server (bao gồm Điểm thưởng + Voucher + Phí vận chuyển)
       const discount = Math.round(rawTotal * (discountPercent / 100));
       const shipFee = Math.max(
         0,
         Math.min(200000, Math.round(parseFloat(checkoutData.PhiVanChuyen) || 0)),
       );
-      const tongTien = Math.max(0, rawTotal - discount + shipFee);
+      const tongTien = Math.max(0, rawTotal - discount - voucherDiscount + shipFee);
 
-      // 6. SINH MÃ ĐƠN HÀNG TỰ ĐỘNG
+      const baseNote = String(checkoutData.GhiChu || checkoutData.ghichu || "").trim();
+      const voucherNote = appliedVoucherCode
+        ? `[Voucher: ${appliedVoucherCode} -${voucherDiscount.toLocaleString("vi-VN")}đ]`
+        : "";
+      const finalNote = [baseNote, voucherNote].filter(Boolean).join(" | ");
+
+      // 7. SINH MÃ ĐƠN HÀNG TỰ ĐỘNG
       const maDonHang =
         "DH" +
         Date.now().toString().slice(-6) +
         Math.floor(10 + Math.random() * 90);
 
-      // 7. CHÈN VÀO BẢNG: donhang
+      // 8. CHÈN VÀO BẢNG: donhang
       await client.query(
         `INSERT INTO donhang (madonhang, makh, manguoidung, makho, machinhanh, ngaydat, trangthai, tongtien, ghichu)
          VALUES ($1, $2, $3, $4, $5, NOW(), $6, $7, $8)`,
@@ -180,7 +206,7 @@ class CheckoutModel {
           machinhanh,
           "Chờ xử lý",
           tongTien,
-          checkoutData.GhiChu || checkoutData.ghichu || "",
+          finalNote,
         ],
       );
 

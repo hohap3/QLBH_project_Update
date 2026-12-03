@@ -110,6 +110,7 @@ const pageUrls = {
   "danh-muc": "/src/pages/danh-muc.html",
   "quanly-nhanvien": "/src/pages/quanly-nhanvien.html",
   "quanly-khohang": "/src/pages/quanly-khohang.html",
+  "khuyen-mai": "/src/pages/khuyen-mai.html",
 };
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -125,6 +126,7 @@ const PAGE_TITLES = {
   "danh-muc": "Quản lý danh mục",
   "quanly-nhanvien": "Quản lý nhân viên",
   "quanly-khohang": "Quản lý kho hàng",
+  "khuyen-mai": "Quản lý mã giảm giá (Voucher)",
 };
 
 // Cập nhật Chuông thông báo tổng hợp + badge đếm số đơn "Chờ xử lý"
@@ -256,6 +258,11 @@ async function switchPage(pageKey, title) {
       case "quanly-khohang": {
         const { initWarehouseManager } = await import("./pages/warehouse.js");
         initWarehouseManager();
+        break;
+      }
+      case "khuyen-mai": {
+        const { initVoucherManager } = await import("./pages/khuyen-mai.js");
+        initVoucherManager();
         break;
       }
     }

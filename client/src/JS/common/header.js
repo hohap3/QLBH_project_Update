@@ -13,11 +13,13 @@ import Swal from "sweetalert2";
 import "./notify";
 import { syncCartFromServer } from "./cartSync";
 import { initModernMotion } from "./motion";
+import { initAiChatWidget } from "./aiChatWidget";
 // Import CSS qua Vite để được bundle khi build (link động "/src/..." không tồn tại trên Vercel)
 import "../../styles/header.css";
 import "../../styles/theme-modern.css";
 
 initModernMotion();
+initAiChatWidget();
 
 // Tự động đính kèm JWT Authorization cho mọi request Axios gửi về API nội bộ HP STORE
 if (typeof window !== "undefined" && !window.__hpAxiosAuthBound) {

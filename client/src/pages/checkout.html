@@ -366,6 +366,31 @@
 
               <hr class="text-muted" />
 
+              <!-- Khối áp dụng Mã giảm giá (Voucher động) -->
+              <div class="mb-3 p-3 rounded-3 bg-light border">
+                <label class="form-label small fw-bold text-dark mb-2 d-flex align-items-center gap-1">
+                  <i class="fa-solid fa-ticket text-primary"></i> Mã giảm giá (Voucher)
+                </label>
+                <div class="input-group input-group-sm">
+                  <input
+                    type="text"
+                    id="checkout-voucher-input"
+                    class="form-control text-uppercase fw-semibold"
+                    placeholder="Nhập mã (VD: HPWELCOME10)"
+                    maxlength="30"
+                  />
+                  <button
+                    type="button"
+                    id="btn-apply-voucher"
+                    class="btn btn-primary fw-semibold px-3"
+                  >
+                    Áp dụng
+                  </button>
+                </div>
+                <div id="checkout-voucher-msg" class="small mt-1 d-none"></div>
+                <div id="checkout-public-vouchers" class="d-flex flex-wrap gap-1 mt-2"></div>
+              </div>
+
               <div class="d-flex justify-content-between mb-2 fs-6">
                 <span class="text-muted">Tiền hàng tạm tính:</span>
                 <span id="checkout-subtotal" class="fw-bold text-dark"
@@ -381,7 +406,14 @@
 
               <div class="d-flex justify-content-between mb-2 fs-6">
                 <span class="text-muted">Giảm giá đổi điểm:</span>
-                <span id="checkout-discount-fee" class="fw-bold text-danger"
+                <span id="checkout-discount-fee" class="fw-bold text-primary"
+                  >0 đ</span
+                >
+              </div>
+
+              <div class="d-flex justify-content-between mb-2 fs-6 d-none" id="checkout-voucher-row">
+                <span class="text-muted">Giảm giá Voucher:</span>
+                <span id="checkout-promo-voucher-fee" class="fw-bold text-success"
                   >0 đ</span
                 >
               </div>
@@ -392,18 +424,18 @@
                 class="d-flex justify-content-between align-items-center mb-4"
               >
                 <span class="fw-bold text-dark fs-5">Tổng thanh toán:</span>
-                <span id="checkout-total" class="fw-bold text-danger fs-3"
+                <span id="checkout-total" class="fw-bold text-primary fs-3"
                   >0 đ</span
                 >
               </div>
 
               <button
                 type="submit"
-                class="btn btn-primary btn-lg w-100 fw-bold py-3"
+                class="btn btn-primary btn-lg w-100 fw-bold py-3 btn-hp-shine"
                 style="
                   border-radius: 10px;
                   background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-                  box-shadow: 0 4px 14px rgba(215, 0, 24, 0.3);
+                  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28);
                   border: none;
                 "
               >

@@ -1,0 +1,163 @@
+<div class="container-fluid px-3 px-md-4 py-3">
+  <!-- KPI tổng quan Voucher -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+      <div class="card border-0 shadow-sm p-3" style="border-radius: 14px">
+        <div class="text-muted small fw-semibold">Tổng mã Voucher</div>
+        <div class="fs-4 fw-bold text-dark mt-1" id="kpiTotalVouchers">0</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card border-0 shadow-sm p-3" style="border-radius: 14px">
+        <div class="text-muted small fw-semibold">Đang hoạt động</div>
+        <div class="fs-4 fw-bold text-primary mt-1" id="kpiActiveVouchers">0</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card border-0 shadow-sm p-3" style="border-radius: 14px">
+        <div class="text-muted small fw-semibold">Tổng lượt đã dùng</div>
+        <div class="fs-4 fw-bold text-success mt-1" id="kpiTotalUsed">0</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card border-0 shadow-sm p-3" style="border-radius: 14px">
+        <div class="text-muted small fw-semibold">Hết hạn / Hết lượt</div>
+        <div class="fs-4 fw-bold text-secondary mt-1" id="kpiExpiredVouchers">0</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Thanh công cụ -->
+  <div class="card border-0 shadow-sm mb-3" style="border-radius: 14px">
+    <div class="card-body p-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div class="input-group flex-grow-1" style="max-width: 360px; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden">
+        <span class="input-group-text bg-white border-0 ps-3">
+          <i class="fa-solid fa-magnifying-glass text-muted"></i>
+        </span>
+        <input
+          type="text"
+          id="searchVoucherInput"
+          class="form-control border-0 py-2 shadow-none"
+          placeholder="Tìm theo mã hoặc tên khuyến mãi..."
+        />
+      </div>
+
+      <button
+        type="button"
+        id="btnAddVoucher"
+        class="btn btn-primary px-4 py-2 fw-semibold shadow-sm btn-hp-shine"
+        style="border-radius: 10px; background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); border: none"
+      >
+        <i class="fa-solid fa-ticket me-2"></i>Tạo mã giảm giá
+      </button>
+    </div>
+  </div>
+
+  <!-- Bảng danh sách Voucher -->
+  <div class="card border-0 shadow-sm" style="border-radius: 14px; overflow: hidden">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="bg-light">
+          <tr class="text-secondary small text-uppercase">
+            <th class="ps-3">Mã Voucher</th>
+            <th>Mức giảm</th>
+            <th>Đơn tối thiểu</th>
+            <th>Lượt sử dụng</th>
+            <th>Thời hạn</th>
+            <th>Trạng thái</th>
+            <th class="text-end pe-3">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody id="voucherTableBody">
+          <tr>
+            <td colspan="7" class="text-center py-4 text-muted">Đang tải danh sách mã giảm giá...</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Modal Thêm / Sửa Voucher -->
+  <div class="modal fade" id="voucherModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content border-0 shadow-lg" style="border-radius: 16px">
+        <div class="modal-header border-bottom px-4 py-3">
+          <h5 class="modal-title fw-bold text-dark" id="voucherModalTitle">
+            <i class="fa-solid fa-ticket text-primary me-2"></i>Tạo mã giảm giá mới
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+        </div>
+        <form id="voucherForm">
+          <div class="modal-body p-4">
+            <div class="row g-3">
+              <div class="col-md-5">
+                <label class="form-label small fw-bold text-secondary">Mã Voucher <span class="text-danger">*</span></label>
+                <input
+                  type="text"
+                  id="vMaVoucher"
+                  class="form-control text-uppercase fw-bold"
+                  placeholder="VD: HPSTORE15"
+                  maxlength="30"
+                  required
+                />
+              </div>
+              <div class="col-md-7">
+                <label class="form-label small fw-bold text-secondary">Tên chương trình <span class="text-danger">*</span></label>
+                <input
+                  type="text"
+                  id="vTenVoucher"
+                  class="form-control"
+                  placeholder="VD: Giảm 15% mừng năm học mới"
+                  required
+                />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-bold text-secondary">Loại giảm</label>
+                <select id="vLoaiGiam" class="form-select">
+                  <option value="PERCENT">Phần trăm (%)</option>
+                  <option value="FIXED">Số tiền cố định (VNĐ)</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-bold text-secondary">Giá trị giảm <span class="text-danger">*</span></label>
+                <input type="number" id="vGiaTriGiam" class="form-control" min="1" placeholder="10 hoặc 200000" required />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-bold text-secondary">Giảm tối đa (VNĐ)</label>
+                <input type="number" id="vGiamToiDa" class="form-control" min="0" value="500000" />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-bold text-secondary">Giá trị đơn tối thiểu (VNĐ)</label>
+                <input type="number" id="vDonToiThieu" class="form-control" min="0" value="1000000" />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-bold text-secondary">Giới hạn tổng lượt dùng <span class="text-danger">*</span></label>
+                <input type="number" id="vSoLuongToiDa" class="form-control" min="1" value="100" required />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-bold text-secondary">Ngày bắt đầu <span class="text-danger">*</span></label>
+                <input type="date" id="vNgayBatDau" class="form-control" required />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-bold text-secondary">Ngày kết thúc <span class="text-danger">*</span></label>
+                <input type="date" id="vNgayKetThuc" class="form-control" required />
+              </div>
+              <div class="col-12">
+                <div class="form-check form-switch">
+                  <input class="form-check-input" type="checkbox" id="vTrangThai" checked />
+                  <label class="form-check-label fw-semibold small" for="vTrangThai">Kích hoạt mã giảm giá ngay</label>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer border-top px-4 py-3">
+            <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Hủy</button>
+            <button type="submit" class="btn btn-primary rounded-pill px-4 fw-semibold">
+              <i class="fa-solid fa-floppy-disk me-1"></i> Lưu Voucher
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
