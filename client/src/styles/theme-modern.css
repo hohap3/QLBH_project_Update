@@ -1,0 +1,179 @@
+/* ==========================================================================
+   HP STORE — SLATE NAVY & BLUE TECH THEME + SAFE 60FPS ANIMATIONS
+   Dịu mắt, hiện đại chuẩn Tech Store · Không xung đột Bootstrap Modal/Dropdown
+   ========================================================================== */
+
+:root {
+  --hp-navy-950: #0b1120;
+  --hp-navy-900: #0f172a;
+  --hp-navy-800: #1e293b;
+  --hp-navy-700: #334155;
+
+  --hp-blue-600: #2563eb;
+  --hp-blue-700: #1d4ed8;
+  --hp-blue-500: #3b82f6;
+  --hp-blue-soft: #eff6ff;
+  --hp-blue-border: #bfdbfe;
+
+  --hp-surface-page: #f8fafc;
+  --hp-surface-card: #ffffff;
+  --hp-price-sale: #dc2626; /* Chỉ nhấn nhẹ ở con số giá, không phủ mảng đỏ lớn */
+
+  --hp-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --hp-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ─── 1. Phản hồi bấm nút tinh tế (Tactile Press) ─── */
+.btn,
+.hp-widget-btn,
+.hp-sub-banner-item,
+.hp-carousel-tab,
+.hp-cat-link,
+.page-link {
+  transition: transform 0.16s var(--hp-ease-out),
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.22s ease;
+}
+
+.btn:not(:disabled):active,
+.hp-widget-btn:active,
+.hp-sub-banner-item:active {
+  transform: scale(0.97);
+}
+
+/* ─── 2. Hover nâng thẻ & phóng ảnh sản phẩm mượt (GPU 60fps) ─── */
+.product-card,
+.hp-product-card,
+.order-container-card,
+.hp-widget-box,
+.hp-sub-banner-item,
+.category-card {
+  transition: transform 0.24s var(--hp-ease-out),
+    box-shadow 0.24s var(--hp-ease-out),
+    border-color 0.22s ease;
+}
+
+.product-card:hover,
+.hp-product-card:hover,
+.hp-sub-banner-item:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 14px 28px -8px rgba(15, 23, 42, 0.12),
+    0 4px 10px -4px rgba(37, 99, 235, 0.08) !important;
+  border-color: rgba(37, 99, 235, 0.28) !important;
+}
+
+.product-card img,
+.hp-product-card img,
+.hp-product-img img {
+  transition: transform 0.36s var(--hp-ease-out);
+}
+
+.product-card:hover img,
+.hp-product-card:hover img {
+  transform: scale(1.05);
+}
+
+/* ─── 3. Scroll Reveal an toàn (chỉ chạy trên thẻ nội dung, KHÔNG chạy trên wrapper chứa Modal) ─── */
+.hp-reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.48s var(--hp-ease-out),
+    transform 0.48s var(--hp-ease-out);
+}
+
+.hp-reveal.hp-revealed {
+  opacity: 1;
+  transform: none;
+}
+
+/* ─── 4. Nảy nhẹ Badge Giỏ hàng & Nút Yêu thích ─── */
+@keyframes hpBadgePop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.3);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.hp-badge-pop {
+  animation: hpBadgePop 0.32s var(--hp-ease-spring);
+}
+
+.btn-wishlist:hover,
+.wishlist-btn:hover,
+.hp-wishlist-btn:hover {
+  transform: scale(1.12);
+}
+
+.btn-wishlist:active,
+.wishlist-btn:active,
+.hp-wishlist-btn:active {
+  transform: scale(0.9);
+}
+
+/* ─── 5. Hiệu ứng Shimmer cho Skeleton Loading ─── */
+@keyframes hpShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.hp-shimmer,
+.placeholder-glow .placeholder {
+  background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+  background-size: 200% 100%;
+  animation: hpShimmer 1.4s ease-in-out infinite;
+}
+
+/* ─── 6. Hiệu ứng sáng lướt nhẹ trên nút CTA chính khi hover ─── */
+.btn-hp-shine {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-hp-shine::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.28),
+    transparent
+  );
+  transform: skewX(-20deg);
+  transition: left 0.55s var(--hp-ease-out);
+  pointer-events: none;
+}
+
+.btn-hp-shine:hover::after {
+  left: 140%;
+}
+
+/* ─── 7. Tôn trọng tùy chọn giảm chuyển động của hệ điều hành ─── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .hp-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

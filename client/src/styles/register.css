@@ -8,9 +8,9 @@ body, input, button, select, textarea {
 /* register.css - Đồng bộ giao diện HP STORE / CellphoneS */
 
 :root {
-  --hp-primary: #d70018;
-  --hp-primary-dark: #b8001f;
-  --hp-primary-light: #ef233c;
+  --hp-primary: #2563eb;
+  --hp-primary-dark: #1d4ed8;
+  --hp-primary-light: #3b82f6;
   --hp-bg-page: #f1f5f9;
   --hp-text-dark: #0f172a;
   --hp-text-muted: #475569;
@@ -43,7 +43,7 @@ body, input, button, select, textarea {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #d70018 0%, #b8001f 100%);
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
   color: #ffffff;
   font-weight: 900;
   font-size: 18px;
@@ -124,7 +124,7 @@ body, input, button, select, textarea {
 
 /* --- Nút Đăng ký --- */
 .submit-btn {
-  background: linear-gradient(135deg, #d70018 0%, #b8001f 100%) !important;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
   color: #ffffff !important;
   border: none !important;
   border-radius: 12px !important;

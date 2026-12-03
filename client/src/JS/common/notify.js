@@ -86,7 +86,7 @@ export function initSwalTheme() {
     }
 
     .swal2-popup:not(.swal2-toast) .swal2-confirm {
-      background-color: #d70018;
+      background-color: #2563eb;
     }
 
     .swal2-popup:not(.swal2-toast) .swal2-cancel {

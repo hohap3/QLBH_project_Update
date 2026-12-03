@@ -8,9 +8,9 @@ body, input, button, select, textarea {
 /* login.css - Thiết kế Mở Rộng Toàn Màn Hình Tối Ưu Khoảng Trắng, Cỡ Chữ Lớn & Slider Banner Chuẩn Khung Dọc */
 
 :root {
-  --hp-primary: #d70018; /* Màu Đỏ Ruby đặc trưng của HP STORE / CellphoneS */
-  --hp-primary-dark: #b8001f;
-  --hp-primary-light: #fff1f2;
+  --hp-primary: #2563eb; /* Màu Đỏ Ruby đặc trưng của HP STORE / CellphoneS */
+  --hp-primary-dark: #1d4ed8;
+  --hp-primary-light: #eff6ff;
   --hp-accent-gold: #f59e0b;
   --hp-text-dark: #0f172a;
   --hp-text-muted: #475569;
@@ -169,7 +169,7 @@ body, input, button, select, textarea {
 
 /* Nút Đăng nhập chính chuẩn Đỏ Ruby CellphoneS / HP STORE */
 .btn-submit-login {
-  background: linear-gradient(135deg, #d70018 0%, #b8001f 100%) !important;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
   color: #ffffff !important;
   border: none !important;
   border-radius: 14px !important;
@@ -186,7 +186,7 @@ body, input, button, select, textarea {
 }
 
 .btn-submit-login:hover {
-  background: linear-gradient(135deg, #b8001f 0%, #990019 100%) !important;
+  background: linear-gradient(135deg, #1d4ed8 0%, #990019 100%) !important;
   transform: translateY(-1.5px);
   box-shadow: 0 8px 25px rgba(215, 0, 24, 0.45);
   color: #ffffff !important;
@@ -235,7 +235,7 @@ body, input, button, select, textarea {
   color: #ffffff;
 }
 
-.btn-demo-admin { background-color: #d70018 !important; } /* Đỏ Ruby Quản trị viên */
+.btn-demo-admin { background-color: #2563eb !important; } /* Đỏ Ruby Quản trị viên */
 .btn-demo-manager { background-color: #0f766e !important; } /* Teal Quản lý Chi nhánh */
 .btn-demo-sales { background-color: #0284c7 !important; } /* Xanh Dương Nhân viên Sales */
 .btn-demo-customer { background-color: #ea580c !important; } /* Cam Khách hàng Member */
@@ -275,7 +275,7 @@ body, input, button, select, textarea {
 .brand-badge-icon {
   width: 38px;
   height: 38px;
-  background: linear-gradient(135deg, #d70018 0%, #b8001f 100%);
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
   border-radius: 10px;
   display: flex;
   align-items: center;
@@ -414,7 +414,7 @@ body, input, button, select, textarea {
 }
 
 .btn-slide-action {
-  background: #d70018;
+  background: #2563eb;
   color: #ffffff !important;
   font-size: 14px;
   font-weight: 800;
@@ -429,7 +429,7 @@ body, input, button, select, textarea {
 }
 
 .btn-slide-action:hover {
-  background: #b8001f;
+  background: #1d4ed8;
   transform: translateY(-2px);
   box-shadow: 0 6px 20px rgba(215, 0, 24, 0.6);
   color: #ffffff !important;
@@ -462,8 +462,8 @@ body, input, button, select, textarea {
 
 .slider-nav-btn:hover {
   opacity: 1 !important;
-  background: #d70018;
-  border-color: #d70018;
+  background: #2563eb;
+  border-color: #2563eb;
   transform: translateY(-50%) scale(1.08);
 }
 
@@ -507,7 +507,7 @@ body, input, button, select, textarea {
 
 .slide-dot.active {
   width: 34px;
-  background: #d70018;
+  background: #2563eb;
   box-shadow: 0 0 12px rgba(215, 0, 24, 0.7);
 }
 

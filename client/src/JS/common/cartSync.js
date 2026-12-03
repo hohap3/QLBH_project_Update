@@ -43,12 +43,29 @@ function writeCartCacheAndBadge(cartKey, items) {
     0,
   );
 
+  const triggerBadgePop = (el) => {
+    if (!el) return;
+    el.classList.remove("hp-badge-pop");
+    void el.offsetWidth;
+    el.classList.add("hp-badge-pop");
+  };
+
   const badge = document.getElementById("cart-count");
-  if (badge) badge.innerText = totalItems;
+  if (badge) {
+    const prev = badge.innerText;
+    badge.innerText = totalItems;
+    if (String(prev) !== String(totalItems) && totalItems > 0) {
+      triggerBadgePop(badge);
+    }
+  }
   const mobileBadge = document.getElementById("mobile-cart-count");
   if (mobileBadge) {
+    const prev = mobileBadge.innerText;
     mobileBadge.innerText = totalItems;
     mobileBadge.style.display = totalItems > 0 ? "flex" : "none";
+    if (String(prev) !== String(totalItems) && totalItems > 0) {
+      triggerBadgePop(mobileBadge);
+    }
   }
 }
 

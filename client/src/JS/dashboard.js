@@ -1,13 +1,17 @@
 import "bootstrap/dist/css/bootstrap.min.css";
+import "../styles/theme-modern.css";
 import "bootstrap/dist/js/bootstrap.bundle.min.js";
 import * as bootstrap from "bootstrap";
 import axios from "axios";
 import Swal from "sweetalert2";
 import { checkAuth } from "./auth-guard.js";
+import { initModernMotion } from "./common/motion.js";
 import {
   fetchOperationalNotifications,
   renderNotificationMenuHtml,
 } from "./common/adminNotifications.js";
+
+initModernMotion();
 
 // Đưa bootstrap vào window scope để các thành phần và plugin khác sử dụng mượt mà
 window.bootstrap = bootstrap;

@@ -14,7 +14,7 @@ body, input, button, select, textarea {
 
 .category-card:hover {
   transform: translateY(-4px);
-  border-color: rgba(215, 0, 24, 0.35) !important;
+  border-color: rgba(37, 99, 235, 0.35) !important;
   box-shadow: 0 12px 24px rgba(15, 23, 42, 0.08) !important;
 }
 
@@ -61,7 +61,7 @@ body, input, button, select, textarea {
 }
 
 .btn-copy-cat-id:hover {
-  border-color: #d70018;
-  color: #d70018;
-  background: #fff1f2;
+  border-color: #2563eb;
+  color: #2563eb;
+  background: #eff6ff;
 }

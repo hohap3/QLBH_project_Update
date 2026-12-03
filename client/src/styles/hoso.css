@@ -6,9 +6,9 @@ body, input, button, select, textarea {
 }
 
 :root {
-  --hp-red: #d70018;
-  --hp-red-dark: #b30014;
-  --hp-red-soft: #fff1f2;
+  --hp-red: #2563eb;
+  --hp-red-dark: #1d4ed8;
+  --hp-red-soft: #eff6ff;
 }
 
 .profile-sidebar,
@@ -22,7 +22,7 @@ body, input, button, select, textarea {
   width: 76px;
   height: 76px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #d70018 0%, #990012 100%);
+  background: linear-gradient(135deg, #2563eb 0%, #0f172a 100%);
   color: #ffffff;
   font-size: 26px;
   font-weight: 800;
@@ -44,9 +44,9 @@ body, input, button, select, textarea {
 }
 
 .nav-pills .nav-link.active {
-  background: linear-gradient(135deg, #d70018 0%, #b30014 100%);
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
   color: #ffffff;
-  box-shadow: 0 4px 12px rgba(215, 0, 24, 0.25);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
 }
 
 .profile-quick-link {
@@ -56,26 +56,26 @@ body, input, button, select, textarea {
 
 .profile-quick-link:hover {
   background-color: var(--hp-red-soft) !important;
-  border-color: rgba(215, 0, 24, 0.2);
+  border-color: rgba(37, 99, 235, 0.2);
 }
 
 .btn-hp-primary {
-  background: linear-gradient(135deg, #d70018 0%, #b30014 100%);
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
   color: #ffffff;
   border: none;
-  box-shadow: 0 4px 12px rgba(215, 0, 24, 0.22);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.22);
 }
 
 .btn-hp-primary:hover,
 .btn-hp-primary:focus {
-  background: linear-gradient(135deg, #b30014 0%, #8f0010 100%);
+  background: linear-gradient(135deg, #1d4ed8 0%, #8f0010 100%);
   color: #ffffff;
 }
 
 .profile-content .form-control:focus,
 .profile-content .form-select:focus {
-  border-color: rgba(215, 0, 24, 0.5);
-  box-shadow: 0 0 0 0.2rem rgba(215, 0, 24, 0.12);
+  border-color: rgba(37, 99, 235, 0.5);
+  box-shadow: 0 0 0 0.2rem rgba(37, 99, 235, 0.12);
 }
 
 /* ─── MOBILE RESPONSIVE HỒ SƠ CÁ NHÂN ─── */

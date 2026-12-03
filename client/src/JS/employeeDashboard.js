@@ -1,11 +1,15 @@
 // employeeDashboard.js
 import axios from "axios";
+import "../styles/theme-modern.css";
 import Swal from "sweetalert2";
 import { checkAuth } from "./auth-guard.js";
+import { initModernMotion } from "./common/motion.js";
 import {
   fetchOperationalNotifications,
   renderNotificationMenuHtml,
 } from "./common/adminNotifications.js";
+
+initModernMotion();
 
 let latestStaffNotifSummary = null;
 

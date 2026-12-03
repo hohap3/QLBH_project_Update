@@ -11,30 +11,30 @@ body, input, button, select, textarea {
    ========================================================================== */
 
 :root {
-  /* HP STORE Brand Colors (Ruby Crimson & Obsidian Slate) */
-  --hp-brand-primary: #d90429;
-  --hp-brand-dark: #b8001f;
-  --hp-brand-light: #ef233c;
-  --hp-brand-accent: #fbbf24;
-  --hp-brand-tint: rgba(217, 4, 41, 0.08);
+  /* HP STORE Brand Colors (Slate Navy & Blue Tech — dịu mắt, sang trọng) */
+  --hp-brand-primary: #2563eb;
+  --hp-brand-dark: #1d4ed8;
+  --hp-brand-light: #3b82f6;
+  --hp-brand-accent: #38bdf8;
+  --hp-brand-tint: rgba(37, 99, 235, 0.08);
 
   /* Surfaces */
-  --hp-surface-header: #d90429;
-  --hp-surface-topbar: #8d0018;
+  --hp-surface-header: #0f172a;
+  --hp-surface-topbar: #0b1120;
   --hp-surface-base: #ffffff;
-  --hp-surface-muted: #f4f4f6;
+  --hp-surface-muted: #f8fafc;
 
   /* Typography Colors */
-  --hp-text-primary: #1e1e24;
+  --hp-text-primary: #0f172a;
   --hp-text-secondary: #334155;
   --hp-text-inverse: #ffffff;
-  --hp-text-muted-inverse: rgba(255, 255, 255, 0.88);
+  --hp-text-muted-inverse: rgba(226, 232, 240, 0.88);
 
   /* Radius & Shadows */
   --hp-radius-sm: 6px;
   --hp-radius-md: 10px;
   --hp-radius-pill: 9999px;
-  --hp-focus-ring: 0 0 0 3px rgba(255, 255, 255, 0.45);
+  --hp-focus-ring: 0 0 0 3px rgba(59, 130, 246, 0.4);
 }
 
 /* ─── Tối ưu độ rộng Container (Tránh khoảng trống 2 bên trên màn hình lớn) ─── */
@@ -79,8 +79,9 @@ body, input, button, select, textarea {
 
 /* ─── Main Header HP STORE ─── */
 .hp-main-header {
-  background: linear-gradient(90deg, #b8001f 0%, #d90429 50%, #ef233c 100%);
-  box-shadow: 0 3px 12px rgba(184, 0, 31, 0.22);
+  background: linear-gradient(90deg, #0f172a 0%, #1e293b 55%, #0f172a 100%);
+  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.22);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
   position: sticky;
   top: 0;
   z-index: 1030;
@@ -96,14 +97,14 @@ body, input, button, select, textarea {
 }
 
 .hp-logo-badge {
-  background: #ffffff;
-  color: var(--hp-brand-primary);
+  background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
+  color: #ffffff;
   font-weight: 900;
   font-size: 18px;
   letter-spacing: -0.5px;
   padding: 3px 9px;
   border-radius: 9px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 2px 10px rgba(37, 99, 235, 0.45);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -244,7 +245,7 @@ body, input, button, select, textarea {
 }
 
 #search-suggestions .list-group-item:hover {
-  background-color: #fff1f2;
+  background-color: #eff6ff;
 }
 
 /* Nút Giỏ hàng (Touch Target ≥ 44x44px) */
@@ -326,7 +327,7 @@ body, input, button, select, textarea {
 }
 
 .user-dropdown .dropdown-item:hover {
-  background-color: #fff1f2;
+  background-color: #eff6ff;
   color: var(--hp-brand-primary);
 }
 
@@ -446,19 +447,19 @@ body, input, button, select, textarea {
 .mobile-nav-item.active,
 .mobile-nav-item:hover,
 .mobile-nav-item:active {
-  color: #d70018 !important;
+  color: #2563eb !important;
 }
 
 .mobile-nav-item.active i {
   transform: scale(1.12);
-  color: #d70018 !important;
+  color: #2563eb !important;
 }
 
 .mobile-nav-badge {
   position: absolute;
   top: 1px;
   right: 12px;
-  background: #d70018;
+  background: #2563eb;
   color: #ffffff;
   font-size: 10px;
   font-weight: 800;
@@ -470,7 +471,7 @@ body, input, button, select, textarea {
   justify-content: center;
   padding: 0 4px;
   border: 1.5px solid #ffffff;
-  box-shadow: 0 2px 5px rgba(215, 0, 24, 0.35);
+  box-shadow: 0 2px 5px rgba(37, 99, 235, 0.32);
 }
 
 /* Đảm bảo nội dung các trang không bị che khuất bởi Mobile Bottom Nav */
@@ -488,7 +489,7 @@ body, input, button, select, textarea {
 }
 
 .drawer-header {
-  background: linear-gradient(135deg, #d70018 0%, #b8001f 100%);
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
   color: #ffffff;
   padding: 16px;
 }
@@ -531,13 +532,13 @@ body, input, button, select, textarea {
 .drawer-category-item:hover,
 .drawer-category-item:active {
   background: #fef2f2;
-  color: #d70018;
+  color: #2563eb;
 }
 
 .drawer-category-item i.category-icon {
   width: 24px;
   font-size: 15px;
-  color: #d70018;
+  color: #2563eb;
   margin-right: 8px;
   text-align: center;
 }

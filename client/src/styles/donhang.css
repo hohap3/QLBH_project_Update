@@ -8,8 +8,8 @@ body, input, button, select, textarea {
 /* donhang.css - Tối ưu khoảng trắng & Màu sắc tươi sáng chuẩn HP STORE */
 
 :root {
-  --hp-primary: #d70018;
-  --hp-primary-dark: #b8001f;
+  --hp-primary: #2563eb;
+  --hp-primary-dark: #1d4ed8;
   --hp-border: #e2e8f0;
   --hp-bg-light: #f8fafc;
 }
