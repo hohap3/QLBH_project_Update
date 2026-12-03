@@ -256,20 +256,20 @@ export async function initProductManager() {
     }
 
     const numGiaNhap = Number(giaNhap);
-    if (isNaN(numGiaNhap) || numGiaNhap < 10000) {
+    if (isNaN(numGiaNhap) || numGiaNhap < 1000) {
       Swal.fire(
         "Lỗi nhập liệu",
-        "Giá nhập sản phẩm phải từ 10.000đ trở lên!",
+        "Giá nhập sản phẩm phải từ 1.000đ trở lên!",
         "warning",
       );
       return false;
     }
 
     const numGiaBan = Number(giaBan);
-    if (isNaN(numGiaBan) || numGiaBan < 10000) {
+    if (isNaN(numGiaBan) || numGiaBan < 1000) {
       Swal.fire(
         "Lỗi nhập liệu",
-        "Giá bán sản phẩm phải từ 10.000đ trở lên!",
+        "Giá bán sản phẩm phải từ 1.000đ trở lên!",
         "warning",
       );
       return false;
