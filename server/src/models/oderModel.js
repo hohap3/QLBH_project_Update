@@ -153,6 +153,34 @@ const Order = {
       const currentOrder = orderRes.rows[0];
       const oldStatus = currentOrder.trangthai;
 
+      // 1b. Nếu chuyển sang 'Thành công': đồng bộ cột legacy sanpham.soluongton >= SUM(tonkho) + ct.soluong
+      // để trigger cũ trên Neon (trừ sanpham.soluongton khi đơn Thành công) không vi phạm ck_sp_soluongton
+      if (trangThai === "Thành công" && oldStatus !== "Thành công") {
+        await client.query("SAVEPOINT sp_sync_legacy_stock");
+        try {
+          await client.query(
+            `UPDATE sanpham sp
+             SET soluongton = GREATEST(
+               COALESCE(sp.soluongton, 0),
+               ct.soluong,
+               COALESCE((SELECT SUM(tk.soluongton) FROM tonkho tk WHERE tk.masp = sp.masp), 0) + ct.soluong
+             )
+             FROM (
+               SELECT masp, SUM(soluong)::INT AS soluong
+               FROM chitiet_donhang
+               WHERE madonhang = $1
+               GROUP BY masp
+             ) ct
+             WHERE sp.masp = ct.masp`,
+            [maDonHang]
+          );
+          await client.query("RELEASE SAVEPOINT sp_sync_legacy_stock");
+        } catch (syncErr) {
+          await client.query("ROLLBACK TO SAVEPOINT sp_sync_legacy_stock");
+          console.warn("⚠️ Bỏ qua sync legacy sanpham.soluongton:", syncErr.message);
+        }
+      }
+
       // 2. Cập nhật trạng thái mới
       await client.query(
         `UPDATE donhang SET trangthai = $1 WHERE madonhang = $2`,
@@ -387,6 +415,31 @@ const Order = {
             }
 
             if (nextStatus !== currentStatus) {
+              if (nextStatus === "Thành công") {
+                await client.query("SAVEPOINT sp_bulk_legacy_stock");
+                try {
+                  await client.query(
+                    `UPDATE sanpham sp
+                     SET soluongton = GREATEST(
+                       COALESCE(sp.soluongton, 0),
+                       ct.soluong,
+                       COALESCE((SELECT SUM(tk.soluongton) FROM tonkho tk WHERE tk.masp = sp.masp), 0) + ct.soluong
+                     )
+                     FROM (
+                       SELECT masp, SUM(soluong)::INT AS soluong
+                       FROM chitiet_donhang
+                       WHERE madonhang = $1
+                       GROUP BY masp
+                     ) ct
+                     WHERE sp.masp = ct.masp`,
+                    [id]
+                  );
+                  await client.query("RELEASE SAVEPOINT sp_bulk_legacy_stock");
+                } catch (syncErr) {
+                  await client.query("ROLLBACK TO SAVEPOINT sp_bulk_legacy_stock");
+                }
+              }
+
               await client.query(
                 `UPDATE donhang SET trangthai = $1 WHERE madonhang = $2`,
                 [nextStatus, id]
