@@ -134,10 +134,13 @@ function updateSidebarCounters(orders) {
     if (el) el.innerText = count;
   };
 
+  const isPendingStatus = (st) =>
+    ["Chờ xử lý", "Chờ xác nhận", "Chờ Xác Nhận"].includes(String(st || "").trim());
+
   setBadge("count-all", orders.length);
   setBadge(
     "count-pending",
-    orders.filter((o) => o.trangthai === "Chờ xác nhận").length,
+    orders.filter((o) => isPendingStatus(o.trangthai)).length,
   );
   setBadge(
     "count-processing",
@@ -176,6 +179,11 @@ function setupFilterEvents() {
       } else {
         // Chuẩn hóa bộ lọc cho cả 2 trường hợp đặt tên trạng thái thành công
         const filtered = globalOrdersArray.filter((order) => {
+          if (selectedStatus === "Chờ xác nhận") {
+            return ["Chờ xử lý", "Chờ xác nhận", "Chờ Xác Nhận"].includes(
+              String(order.trangthai || "").trim(),
+            );
+          }
           if (selectedStatus === "Đã giao") {
             return (
               order.trangthai === "Thành công" || order.trangthai === "Đã giao"
@@ -187,6 +195,118 @@ function setupFilterEvents() {
       }
     });
   });
+}
+
+// 🟢 THANH LỘ TRÌNH ĐƠN HÀNG 5 CHẶNG + THÔNG TIN GIAO NHẬN
+function buildOrderTrackingHTML(order, isQrPaid) {
+  const status = String(order.trangthai || "").trim();
+
+  const branchLabelMap = {
+    KHO_TONG: "Kho Tổng HP STORE",
+    KHO_CN1: "Chi nhánh TP. Hồ Chí Minh",
+    KHO_CN2: "Chi nhánh Hà Nội",
+  };
+  const branchText =
+    branchLabelMap[String(order.makho || "").trim()] || "Kho Tổng HP STORE";
+
+  const metaParts = [];
+  if (order.nguoinhan) {
+    metaParts.push(
+      `<span><i class="fa-solid fa-user"></i><b>${order.nguoinhan}</b>${order.sdtnguoinhan ? ` (${order.sdtnguoinhan})` : ""}</span>`,
+    );
+  }
+  if (order.diachigiao) {
+    metaParts.push(
+      `<span><i class="fa-solid fa-location-dot"></i>${order.diachigiao}</span>`,
+    );
+  }
+  metaParts.push(
+    `<span><i class="fa-solid fa-warehouse"></i>Xuất từ: <b>${branchText}</b></span>`,
+  );
+
+  const deliveryMetaHTML =
+    metaParts.length > 0
+      ? `<div class="tracking-delivery-meta">${metaParts.join("")}</div>`
+      : "";
+
+  if (status === "Đã hủy") {
+    return `
+      <div class="order-tracking-box">
+        <div class="tracking-canceled-bar">
+          <i class="fa-solid fa-ban fs-5"></i>
+          <div>
+            <strong>Đơn hàng đã bị hủy</strong>
+            <div class="small opacity-75">Đơn hàng không còn hiệu lực. Bạn có thể bấm <b>Mua lại</b> bên dưới để đặt lại nhanh chóng.</div>
+          </div>
+        </div>
+        ${deliveryMetaHTML}
+      </div>
+    `;
+  }
+
+  let currentStep = 0;
+  if (status === "Đang xử lý") currentStep = 1;
+  else if (status === "Đang giao") currentStep = 2;
+  else if (status === "Đã giao") currentStep = 3;
+  else if (status === "Thành công") currentStep = 4;
+
+  const steps = [
+    {
+      label: "Đặt hàng",
+      sub: "Đã tiếp nhận",
+      icon: "fa-clipboard-check",
+    },
+    {
+      label: "Đang xử lý",
+      sub: isQrPaid ? "Đã nhận tiền QR" : "Xác nhận & đóng gói",
+      icon: "fa-box-open",
+    },
+    {
+      label: "Đang giao",
+      sub: "Đơn vị vận chuyển",
+      icon: "fa-truck-fast",
+    },
+    {
+      label: "Đã giao",
+      sub: "Khách đã nhận",
+      icon: "fa-house-circle-check",
+    },
+    {
+      label: "Hoàn tất",
+      sub: "Tích điểm HP Member",
+      icon: "fa-award",
+    },
+  ];
+
+  const stepsHTML = steps
+    .map((step, idx) => {
+      const isAllDone = status === "Thành công";
+      let cls = "";
+      let iconClass = step.icon;
+      if (isAllDone || idx < currentStep) {
+        cls = "is-done";
+        iconClass = "fa-check";
+      } else if (idx === currentStep) {
+        cls = "is-active";
+      }
+      return `
+        <div class="tracking-step ${cls}">
+          <div class="tracking-step-dot">
+            <i class="fa-solid ${iconClass}"></i>
+          </div>
+          <div class="tracking-step-label">${step.label}</div>
+          <div class="tracking-step-sub">${step.sub}</div>
+        </div>
+      `;
+    })
+    .join("");
+
+  return `
+    <div class="order-tracking-box">
+      <div class="tracking-stepper">${stepsHTML}</div>
+      ${deliveryMetaHTML}
+    </div>
+  `;
 }
 
 function renderOrdersToUI(ordersList) {
@@ -342,6 +462,8 @@ function renderOrdersToUI(ordersList) {
              </button>`
           : "";
 
+      const trackingHTML = buildOrderTrackingHTML(order, isQrPaid);
+
       return `
         <div class="card order-container-card mb-3 shadow-sm border-0" style="border-radius: 14px; overflow: hidden;">
             <div class="order-card-header d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 bg-light">
@@ -358,6 +480,8 @@ function renderOrdersToUI(ordersList) {
                     ${statusBadgeHTML}
                 </div>
             </div>
+
+            ${trackingHTML}
 
             <div class="p-2 bg-white">
                 ${productsHTML}
