@@ -140,12 +140,12 @@ function renderWishlistGrid() {
     grid.innerHTML = `
       <div class="col-12">
         <div class="bg-white rounded-4 shadow-sm border p-5 text-center">
-          <i class="fa-regular fa-heart text-danger opacity-50 mb-3 d-block" style="font-size: 3.5rem;"></i>
+          <i class="fa-regular fa-heart text-primary opacity-50 mb-3 d-block" style="font-size: 3.5rem;"></i>
           <h5 class="fw-bold text-dark mb-2">Danh sách yêu thích đang trống</h5>
           <p class="text-muted small mb-4">
-            Hãy bấm vào biểu tượng trái tim ❤️ trên những sản phẩm bạn quan tâm để lưu lại và so sánh dễ dàng hơn.
+            Hãy bấm vào biểu tượng trái tim trên những sản phẩm bạn quan tâm để lưu lại và so sánh dễ dàng hơn.
           </p>
-          <a href="/index.html" class="btn btn-danger rounded-pill px-4 py-2 fw-semibold">
+          <a href="/index.html" class="btn btn-primary rounded-pill px-4 py-2 fw-semibold">
             <i class="fa-solid fa-bag-shopping me-2"></i>Khám phá sản phẩm ngay
           </a>
         </div>
@@ -192,7 +192,7 @@ function renderWishlistGrid() {
               </a>
 
               <div class="d-flex align-items-baseline gap-2 flex-wrap mb-2">
-                <span class="fw-bold text-danger fs-6">${price.toLocaleString("vi-VN")}₫</span>
+                <span class="fw-bold text-primary fs-6">${price.toLocaleString("vi-VN")}₫</span>
                 <span class="text-muted text-decoration-line-through small">${originalPrice.toLocaleString("vi-VN")}₫</span>
               </div>
 
@@ -207,7 +207,7 @@ function renderWishlistGrid() {
               <div class="mt-auto d-flex gap-2">
                 <button
                   type="button"
-                  class="btn btn-danger btn-sm flex-grow-1 fw-semibold rounded-3 btn-wishlist-add-cart"
+                  class="btn btn-primary btn-sm flex-grow-1 fw-semibold rounded-3 btn-wishlist-add-cart"
                   data-add-id="${safeId}"
                   ${isOutOfStock ? "disabled" : ""}
                 >

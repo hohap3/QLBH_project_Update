@@ -193,13 +193,13 @@ async function fetchSearchResults() {
 
   if (headingEl) {
     headingEl.innerHTML = state.q
-      ? `<i class="fa-solid fa-magnifying-glass text-danger me-2"></i>Kết quả tìm kiếm cho <span class="text-danger">"${esc(state.q)}"</span>`
-      : `<i class="fa-solid fa-grid-2 text-danger me-2"></i>Tất cả sản phẩm HP STORE`;
+      ? `<i class="fa-solid fa-magnifying-glass text-primary me-2"></i>Kết quả tìm kiếm cho <span class="text-primary">"${esc(state.q)}"</span>`
+      : `<i class="fa-solid fa-grid-2 text-primary me-2"></i>Tất cả sản phẩm HP STORE`;
   }
 
   grid.innerHTML = `
     <div class="col-12 text-center py-5 text-muted">
-      <div class="spinner-border text-danger mb-2" role="status"></div>
+      <div class="spinner-border text-primary mb-2" role="status"></div>
       <div>Đang tìm kiếm sản phẩm...</div>
     </div>
   `;
@@ -265,7 +265,7 @@ async function fetchSearchResults() {
           <div class="col-6 col-md-4 col-lg-3">
             <div class="search-product-card">
               <div class="search-card-img-box">
-                <span class="badge bg-danger position-absolute top-0 start-0 m-2" style="font-size: 10px;">Giảm ${discountPct}%</span>
+                <span class="badge bg-primary position-absolute top-0 start-0 m-2" style="font-size: 10px;">Giảm ${discountPct}%</span>
                 <button type="button" class="search-wishlist-btn" data-wishlist-id="${esc(sp.masp)}" title="Yêu thích">
                   <i class="${isLiked ? "fa-solid text-danger" : "fa-regular"} fa-heart"></i>
                 </button>
@@ -281,7 +281,7 @@ async function fetchSearchResults() {
                   <h2 class="search-card-title mb-2">${safeName}</h2>
                 </a>
                 <div class="d-flex align-items-baseline gap-2 flex-wrap mb-2">
-                  <span class="fw-bold text-danger fs-6">${price.toLocaleString("vi-VN")}₫</span>
+                  <span class="fw-bold text-primary fs-6">${price.toLocaleString("vi-VN")}₫</span>
                   <span class="text-muted text-decoration-line-through small">${origPrice.toLocaleString("vi-VN")}₫</span>
                 </div>
                 <div class="mt-auto d-flex align-items-center justify-content-between pt-2 border-top small text-muted">
