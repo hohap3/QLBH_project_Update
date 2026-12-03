@@ -512,6 +512,7 @@ export async function initOrderManager() {
         title: "Thất bại",
         text:
           error.response?.data?.message ||
+          error.response?.data?.error ||
           "Không thể cập nhật trạng thái đơn hàng.",
         confirmButtonColor: "#0d6efd",
       });

@@ -111,9 +111,14 @@ const orderController = {
         .status(200)
         .json({ success: true, message: "Cập nhật trạng thái thành công" });
     } catch (err) {
-      res
-        .status(500)
-        .json({ success: false, message: "Lỗi cập nhật", error: err.message });
+      console.error("❌ Lỗi updateOrderStatus:", err);
+      res.status(500).json({
+        success: false,
+        message: err.message
+          ? `Lỗi cập nhật: ${err.message}`
+          : "Lỗi cập nhật",
+        error: err.message,
+      });
     }
   },
 

@@ -136,6 +136,7 @@ const Order = {
     const pool = await poolPromise;
     const client = await pool.connect();
     try {
+      await client.query("SET search_path TO qlbh, public");
       await client.query("BEGIN");
 
       // 1. Lấy thông tin đơn hàng hiện tại
@@ -159,14 +160,37 @@ const Order = {
       );
 
       // 3. TASK 2: TÍCH ĐIỂM KHI ĐƠN HÀNG 'Thành công' (1% giá trị, 1000đ = 1 điểm)
-      if (trangThai === "Thành công" && oldStatus !== "Thành công" && currentOrder.makh) {
-        const tongTien = parseFloat(currentOrder.tongtien) || 0;
-        const pointsEarned = Math.floor((tongTien * 0.01) / 1000);
-        if (pointsEarned > 0) {
+      // Dùng SAVEPOINT để lỗi phụ (nếu có) không làm rollback bước cập nhật trạng thái đơn hàng
+      if (trangThai === "Thành công" && oldStatus !== "Thành công") {
+        if (currentOrder.makh) {
+          const tongTien = parseFloat(currentOrder.tongtien) || 0;
+          const pointsEarned = Math.floor((tongTien * 0.01) / 1000);
+          if (pointsEarned > 0) {
+            await client.query("SAVEPOINT sp_points");
+            try {
+              await client.query(
+                `UPDATE khachhang SET diemtichluy = COALESCE(diemtichluy, 0) + $1 WHERE makh = $2`,
+                [pointsEarned, currentOrder.makh]
+              );
+              await client.query("RELEASE SAVEPOINT sp_points");
+            } catch (ptErr) {
+              await client.query("ROLLBACK TO SAVEPOINT sp_points");
+              console.warn("⚠️ Bỏ qua lỗi cộng điểm tích lũy:", ptErr.message);
+            }
+          }
+        }
+
+        // Đồng bộ bảng thanhtoan (cho đơn COD khi hoàn thành)
+        await client.query("SAVEPOINT sp_payment_sync");
+        try {
           await client.query(
-            `UPDATE khachhang SET diemtichluy = COALESCE(diemtichluy, 0) + $1 WHERE makh = $2`,
-            [pointsEarned, currentOrder.makh]
+            `UPDATE thanhtoan SET trangthai = 'Đã thanh toán' WHERE madonhang = $1 AND LOWER(COALESCE(trangthai, '')) <> 'đã thanh toán'`,
+            [maDonHang]
           );
+          await client.query("RELEASE SAVEPOINT sp_payment_sync");
+        } catch (payErr) {
+          await client.query("ROLLBACK TO SAVEPOINT sp_payment_sync");
+          console.warn("⚠️ Bỏ qua lỗi đồng bộ bảng thanhtoan:", payErr.message);
         }
       }
 
@@ -296,6 +320,7 @@ const Order = {
     const pool = await poolPromise;
     const client = await pool.connect();
     try {
+      await client.query("SET search_path TO qlbh, public");
       await client.query("BEGIN");
 
       for (const id of orderIds) {
