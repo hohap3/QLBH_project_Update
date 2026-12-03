@@ -2,20 +2,34 @@ import axios from "axios"; // Đồng bộ sử dụng axios giống cart.js n�
 import Swal from "sweetalert2";
 import { BASE_URL } from "/src/JS/common/header";
 
-const MY_ACCOUNT = "0934135205";
 const DEFAULT_IMAGE = "/img/default.jpg";
 let baseTotalMoney = 0; // Tổng tiền sản phẩm gốc
 let voucherDiscountAmount = 0; // Số tiền được giảm từ đổi điểm
 
-const BANK_CONFIG = {
+// Thông tin ngân hàng được nạp động từ biến môi trường Backend (không ghi cứng STK lên GitHub)
+let BANK_CONFIG = {
   bankId: "mbbank",
-  accountNo: MY_ACCOUNT,
-  accountName: "CONG TY HP STORE",
+  accountNo: "",
+  accountName: "HP STORE",
+  sepayConfigured: false,
 };
+
+async function loadBankConfigFromServer() {
+  try {
+    const res = await axios.get(`${BASE_URL}/payment/bank-config`, {
+      timeout: 8000,
+    });
+    if (res.data?.success && res.data?.data) {
+      BANK_CONFIG = { ...BANK_CONFIG, ...res.data.data };
+    }
+  } catch (err) {
+    console.warn("Không tải được cấu hình ngân hàng từ server:", err?.message);
+  }
+}
 
 document.addEventListener("DOMContentLoaded", async () => {
   // 🟢 ĐÃ CẬP NHẬT: Đảm bảo dropdown địa chính được nạp danh sách Tỉnh trước khi fill dữ liệu người dùng
-  await initLocationDropdowns();
+  await Promise.all([initLocationDropdowns(), loadBankConfigFromServer()]);
   autofillUserInfo();
   renderCheckoutSummary();
 
@@ -645,35 +659,63 @@ async function handleCheckoutSubmit(e) {
         methodCheck === "BANK_TRANSFER" ||
         methodCheck === "CHUYENKHOAN"
       ) {
+        if (!BANK_CONFIG.accountNo) {
+          await loadBankConfigFromServer();
+        }
         const orderCodeClean = String(createdOrderId || "").trim();
         const memo = orderCodeClean.toUpperCase().startsWith("DH")
           ? `HPSTORE ${orderCodeClean}`
           : `HPSTORE DH${orderCodeClean}`;
-        const qrUrl = `https://img.vietqr.io/image/${BANK_CONFIG.bankId}-${BANK_CONFIG.accountNo}-compact2.jpg?amount=${serverTotalMoney}&addInfo=${encodeURIComponent(memo)}&accountName=${encodeURIComponent(BANK_CONFIG.accountName)}`;
+        const hasBankAccount = Boolean(BANK_CONFIG.accountNo);
+        const qrUrl = hasBankAccount
+          ? `https://img.vietqr.io/image/${BANK_CONFIG.bankId}-${BANK_CONFIG.accountNo}-compact2.jpg?amount=${serverTotalMoney}&addInfo=${encodeURIComponent(memo)}&accountName=${encodeURIComponent(BANK_CONFIG.accountName)}`
+          : "";
+
+        let pollInterval = null;
+        let autoPaidHandled = false;
+
+        const liveStatusBanner = BANK_CONFIG.sepayConfigured
+          ? `<div id="qrLiveStatusBox" class="small mt-2 mb-0 px-2 py-2 rounded-2 d-flex align-items-center justify-content-center gap-2 fw-semibold" style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;">
+               <i class="fa-solid fa-spinner fa-spin"></i>
+               <span>Đang chờ hệ thống tự động xác nhận chuyển khoản từ ${BANK_CONFIG.bankId.toUpperCase()}...</span>
+             </div>`
+          : `<p class="small mt-2 mb-0 px-2 py-1 rounded-2" style="background: #fffbeb; color: #92400e; border: 1px solid #fde68a;">
+               <i class="fa-solid fa-circle-info me-1"></i> Sau khi chuyển khoản thành công, vui lòng bấm xác nhận bên dưới — cửa hàng sẽ kiểm tra và duyệt đơn trong ít phút.
+             </p>`;
 
         Swal.fire({
           title: "Thanh Toán Chuyển Khoản QR",
-          width: 480,
+          width: 490,
           html: `
             <div class="text-center">
               <p class="text-muted small mb-2">Quét mã QR bằng ứng dụng Ngân hàng hoặc sao chép thông tin bên dưới.</p>
-              <div class="p-2 border rounded-3 bg-light d-inline-block mb-2">
-                <img id="qrPaymentImg" src="${qrUrl}" alt="Mã QR Thanh Toán" style="max-width: 230px; width: 100%; height: auto; border-radius: 8px;">
-              </div>
-              <div class="mb-3">
-                <button type="button" id="btnDownloadQr" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
-                  <i class="fa-solid fa-download me-1"></i> Tải mã QR về máy
-                </button>
-              </div>
+              ${
+                hasBankAccount
+                  ? `<div class="p-2 border rounded-3 bg-light d-inline-block mb-2">
+                       <img id="qrPaymentImg" src="${qrUrl}" alt="Mã QR Thanh Toán" style="max-width: 230px; width: 100%; height: auto; border-radius: 8px;">
+                     </div>
+                     <div class="mb-3">
+                       <button type="button" id="btnDownloadQr" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
+                         <i class="fa-solid fa-download me-1"></i> Tải mã QR về máy
+                       </button>
+                     </div>`
+                  : `<div class="alert alert-warning small text-start mb-3">
+                       Chưa cấu hình biến môi trường <b>BANK_ACCOUNT_NO</b> trên server Backend. Vui lòng thiết lập trên Render để hiển thị mã QR ngân hàng.
+                     </div>`
+              }
               <div class="text-start px-3 py-2 border rounded-3 bg-light" style="font-size: 0.88rem;">
                 <div class="d-flex justify-content-between align-items-center py-1 border-bottom">
                   <span><b>Ngân hàng:</b> ${BANK_CONFIG.bankId.toUpperCase()} (${BANK_CONFIG.accountName})</span>
                 </div>
                 <div class="d-flex justify-content-between align-items-center py-1 border-bottom">
-                  <span><b>Số tài khoản:</b> <span class="text-primary fw-bold">${BANK_CONFIG.accountNo}</span></span>
-                  <button type="button" class="btn btn-sm btn-light border px-2 py-0 qr-copy-btn" data-copy="${BANK_CONFIG.accountNo}" title="Sao chép số tài khoản">
-                    <i class="fa-regular fa-copy"></i> Copy
-                  </button>
+                  <span><b>Số tài khoản:</b> <span class="text-primary fw-bold">${BANK_CONFIG.accountNo || "(Chưa cấu hình)"}</span></span>
+                  ${
+                    hasBankAccount
+                      ? `<button type="button" class="btn btn-sm btn-light border px-2 py-0 qr-copy-btn" data-copy="${BANK_CONFIG.accountNo}" title="Sao chép số tài khoản">
+                           <i class="fa-regular fa-copy"></i> Copy
+                         </button>`
+                      : ""
+                  }
                 </div>
                 <div class="d-flex justify-content-between align-items-center py-1 border-bottom">
                   <span><b>Số tiền:</b> <span class="text-danger fw-bold">${serverTotalMoney.toLocaleString("vi-VN")} đ</span></span>
@@ -688,9 +730,7 @@ async function handleCheckoutSubmit(e) {
                   </button>
                 </div>
               </div>
-              <p class="small mt-2 mb-0 px-2 py-1 rounded-2" style="background: #fffbeb; color: #92400e; border: 1px solid #fde68a;">
-                <i class="fa-solid fa-circle-info me-1"></i> Sau khi chuyển khoản thành công, vui lòng bấm xác nhận bên dưới — cửa hàng sẽ kiểm tra và duyệt đơn trong ít phút.
-              </p>
+              ${liveStatusBanner}
             </div>
           `,
           showCancelButton: true,
@@ -721,7 +761,7 @@ async function handleCheckoutSubmit(e) {
             });
 
             const downloadBtn = Swal.getPopup().querySelector("#btnDownloadQr");
-            if (downloadBtn) {
+            if (downloadBtn && qrUrl) {
               downloadBtn.addEventListener("click", async () => {
                 try {
                   const imgResp = await fetch(qrUrl);
@@ -739,8 +779,51 @@ async function handleCheckoutSubmit(e) {
                 }
               });
             }
+
+            // Polling kiểm tra trạng thái thanh toán realtime mỗi 3 giây (SePay Webhook)
+            pollInterval = setInterval(async () => {
+              try {
+                const statusRes = await axios.get(
+                  `${BASE_URL}/payment/status/${encodeURIComponent(orderCodeClean)}`,
+                  { timeout: 6000 },
+                );
+                if (statusRes.data?.success && statusRes.data?.isPaid) {
+                  clearInterval(pollInterval);
+                  pollInterval = null;
+                  autoPaidHandled = true;
+                  Swal.close();
+
+                  const paidDialog = await Swal.fire({
+                    icon: "success",
+                    title: "Thanh toán thành công!",
+                    html: `Hệ thống đã tự động xác nhận chuyển khoản từ <b>${BANK_CONFIG.bankId.toUpperCase()}</b> cho đơn <b>${orderCodeClean}</b>.<br>Số tiền: <b class="text-primary">${serverTotalMoney.toLocaleString("vi-VN")} đ</b>`,
+                    showCancelButton: true,
+                    confirmButtonColor: "#2563eb",
+                    cancelButtonColor: "#64748b",
+                    confirmButtonText: "Xem đơn hàng của tôi",
+                    cancelButtonText: "Về trang chủ",
+                    allowOutsideClick: false,
+                  });
+
+                  if (paidDialog.isConfirmed) {
+                    window.location.href = "/src/pages/order-history.html";
+                  } else {
+                    window.location.href = "/";
+                  }
+                }
+              } catch {
+                // Bỏ qua lỗi mạng thoáng qua, tiếp tục kiểm tra lượt sau
+              }
+            }, 3000);
+          },
+          willClose: () => {
+            if (pollInterval) {
+              clearInterval(pollInterval);
+              pollInterval = null;
+            }
           },
         }).then((invoiceResult) => {
+          if (autoPaidHandled) return;
           if (invoiceResult.isConfirmed) {
             window.location.href = "/src/pages/order-history.html";
           } else {

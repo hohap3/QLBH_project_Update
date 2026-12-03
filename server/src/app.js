@@ -23,6 +23,7 @@ const cartRoutes = require("./routes/cartRoutes");
 const reviewRoutes = require("./routes/reviewRoutes");
 const aiChatRoutes = require("./routes/aiChatRoutes");
 const voucherRoutes = require("./routes/voucherRoutes");
+const paymentRoutes = require("./routes/paymentRoutes");
 
 const path = require("path");
 
@@ -132,6 +133,7 @@ app.use("/api/cart", cartRoutes);
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/ai", aiLimiter, aiChatRoutes);
 app.use("/api/vouchers", voucherRoutes);
+app.use("/api/payment", paymentRoutes);
 
 // Test route
 app.get("/", (req, res) => {
