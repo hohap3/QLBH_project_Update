@@ -302,6 +302,232 @@ function selectRelevantProducts(allProducts, userMessage) {
   };
 }
 
+// 🟢 Nhận diện nhu cầu sử dụng (Gaming / Văn phòng - Học tập / Chụp ảnh - Quay phim)
+function detectUsageNeed(normMsg) {
+  if (
+    /\b(gaming|choi game|game|fps|lien minh|valorant|pubg|genshin|card roi|rtx|gtx|do hoa|render|3d|stream)\b/.test(
+      normMsg,
+    )
+  ) {
+    return {
+      key: "gaming",
+      label: "Gaming / Chơi game & Đồ họa",
+      adviceSummary:
+        "ưu tiên hiệu năng xử lý mạnh, tản nhiệt ổn định và khả năng chạy mượt game/tác vụ nặng",
+      boostKeywords: [
+        "gaming", "tuf", "rog", "legion", "nitro", "victus", "msi", "rtx", "gtx",
+        "hz", "pro max", "ultra", "snapdragon", "a17", "a18", "m3", "m4", "hieu nang",
+      ],
+      preferCategories: ["laptop", "dien thoai", "phone"],
+    };
+  }
+  if (
+    /\b(chup anh|chup hinh|camera|quay phim|vlog|tiktok|selfie|chan dung|zoom|quay video|nhiep anh)\b/.test(
+      normMsg,
+    )
+  ) {
+    return {
+      key: "chup_anh",
+      label: "Chụp ảnh / Quay phim & Sáng tạo nội dung",
+      adviceSummary:
+        "ưu tiên cụm camera sắc nét, chống rung tốt, màu sắc chân thực và quay video ổn định",
+      boostKeywords: [
+        "iphone", "pro", "ultra", "samsung", "galaxy", "s24", "s25", "s23",
+        "camera", "pixel", "xiaomi", "oppo", "vivo", "chup", "quay",
+      ],
+      preferCategories: ["dien thoai", "phone", "smartphone"],
+    };
+  }
+  if (
+    /\b(van phong|hoc tap|sinh vien|lam viec|word|excel|powerpoint|office|hoc online|lap trinh|code|mong nhe|pin trau|di hoc|cong so)\b/.test(
+      normMsg,
+    )
+  ) {
+    return {
+      key: "van_phong",
+      label: "Văn phòng / Học tập & Sinh viên",
+      adviceSummary:
+        "ưu tiên thiết kế gọn nhẹ dễ mang theo, đa nhiệm mượt mà, thời lượng pin bền bỉ và mức giá hợp lý",
+      boostKeywords: [
+        "macbook", "air", "zenbook", "vivobook", "ideapad", "dell", "hp",
+        "thinkpad", "ipad", "tablet", "mong", "nhe", "pin", "office", "van phong",
+      ],
+      preferCategories: ["laptop", "tablet", "may tinh bang", "dien thoai"],
+    };
+  }
+  return null;
+}
+
+function selectProductsForNeed(poolProducts, needInfo, priceIntent) {
+  let pool = poolProducts.filter((p) => Number(p.soluongton || 0) > 0);
+  if (pool.length === 0) pool = poolProducts;
+
+  const scored = pool.map((p) => {
+    const hay = normalizeVi(
+      `${p.tensp || ""} ${p.tendanhmuc || ""} ${p.madanhmuc || ""} ${p.mota || ""}`,
+    );
+    let score = 0;
+    for (const kw of needInfo.boostKeywords) {
+      if (hay.includes(kw)) score += 12;
+    }
+    for (const cat of needInfo.preferCategories) {
+      if (hay.includes(cat)) score += 8;
+    }
+    // Tránh gợi ý phụ kiện giá siêu nhỏ trừ khi không còn lựa chọn khác
+    if (Number(p.giaban || 0) >= 3000000) score += 6;
+    if (needInfo.key === "gaming" && Number(p.giaban || 0) >= 15000000) score += 5;
+    if (needInfo.key === "van_phong" && Number(p.giaban || 0) <= 25000000) score += 4;
+    if (Number(p.diemtrungbinh || 0) >= 4.5) score += 3;
+    return { product: p, score };
+  });
+
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    if (priceIntent?.maxPrice) return Number(a.product.giaban) - Number(b.product.giaban);
+    return Number(b.product.tongdaban || 0) - Number(a.product.tongdaban || 0);
+  });
+
+  return scored.slice(0, 3).map((x) => x.product);
+}
+
+// 🟢 Nhận diện yêu cầu So sánh 2 sản phẩm (VD: "so sánh iPhone 15 và Samsung S24", "nên mua A hay B")
+function isCompareQuery(normMsg) {
+  return /(?:so sanh|nen mua .+ hay|chon .+ hay|khac nhau|cai nao tot hon|may nao tot hon|\bvs\b)/.test(
+    normMsg,
+  );
+}
+
+function findProductsToCompare(allProducts, normMsg, fallbackSuggested = []) {
+  const cleanPhrase = normMsg
+    .replace(
+      /\b(so sanh|giup minh|giup toi|cho minh|cho toi|giua|nen mua|nen chon|chon|cai nao|may nao|tot hon|khac nhau|gi|nhi|nhe|voi a|a|khong|duoc khong)\b/g,
+      " ",
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const parts = cleanPhrase
+    .split(/\s+(?:vs|voi|va|hay|hoac)\s+|[,/]/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 2);
+
+  const scoreProductAgainstText = (p, text) => {
+    const nameNorm = normalizeVi(p.tensp || "");
+    const fullNorm = normalizeVi(`${p.tensp || ""} ${p.tendanhmuc || ""}`);
+    const tokens = text
+      .split(/[^a-z0-9]+/)
+      .filter((t) => t.length >= 2);
+    if (tokens.length === 0) return 0;
+    let score = 0;
+    if (nameNorm.includes(text)) score += 60;
+    for (const tk of tokens) {
+      if (nameNorm.includes(tk)) {
+        // Ưu tiên khớp mã số model (VD: 15, 16, s24, a16, m3)
+        score += /\d/.test(tk) ? 22 : 14;
+      } else if (fullNorm.includes(tk)) {
+        score += 6;
+      }
+    }
+    return score;
+  };
+
+  const picked = [];
+  if (parts.length >= 2) {
+    for (const part of parts.slice(0, 2)) {
+      let best = null;
+      let bestScore = 0;
+      for (const p of allProducts) {
+        if (picked.some((x) => x.masp === p.masp)) continue;
+        const sc = scoreProductAgainstText(p, part);
+        if (sc > bestScore) {
+          bestScore = sc;
+          best = p;
+        }
+      }
+      if (best && bestScore >= 14) {
+        picked.push(best);
+      }
+    }
+  }
+
+  // Nếu chưa đủ 2 máy từ tách vế, tìm top 2 khớp tốt nhất trên toàn câu hỏi
+  if (picked.length < 2) {
+    const scoredAll = allProducts
+      .filter((p) => !picked.some((x) => x.masp === p.masp))
+      .map((p) => ({ p, sc: scoreProductAgainstText(p, cleanPhrase) }))
+      .filter((x) => x.sc >= 14)
+      .sort((a, b) => b.sc - a.sc);
+    for (const item of scoredAll) {
+      picked.push(item.p);
+      if (picked.length >= 2) break;
+    }
+  }
+
+  // Nếu khách hỏi so sánh chung chung ("so sánh 2 mẫu laptop bán chạy"), lấy 2 mẫu đầu trong suggested
+  if (picked.length < 2 && Array.isArray(fallbackSuggested)) {
+    for (const p of fallbackSuggested) {
+      if (!picked.some((x) => x.masp === p.masp)) {
+        picked.push(p);
+      }
+      if (picked.length >= 2) break;
+    }
+  }
+
+  return picked.slice(0, 2);
+}
+
+function buildCompareReply(prodA, prodB, activeVouchers = []) {
+  const priceA = Number(prodA.giaban || 0);
+  const priceB = Number(prodB.giaban || 0);
+  const diff = Math.abs(priceA - priceB);
+  const cheaper = priceA <= priceB ? prodA : prodB;
+  const pricier = priceA <= priceB ? prodB : prodA;
+
+  const formatStock = (p) => {
+    const bs = p.branchStock;
+    const total = Math.round(Number(p.soluongton || 0));
+    if (total <= 0) return "Tạm hết hàng";
+    if (bs) {
+      return `Còn **${total} SP** (Kho Tổng: ${bs.khoTong}, TP.HCM: ${bs.cn1_HCM}, Hà Nội: ${bs.cn2_HaNoi})`;
+    }
+    return `Còn **${total} SP**`;
+  };
+
+  const formatRating = (p) =>
+    Number(p.sodanhgia || 0) > 0
+      ? `**${Number(p.diemtrungbinh || 5).toFixed(1)}/5⭐** (${p.sodanhgia} đánh giá · Đã bán ${Number(p.tongdaban || 0)})`
+      : `Chính hãng 100% (Đã bán ${Number(p.tongdaban || 0)})`;
+
+  const descA = prodA.mota ? `\n  - Điểm nổi bật: ${String(prodA.mota).slice(0, 110)}` : "";
+  const descB = prodB.mota ? `\n  - Điểm nổi bật: ${String(prodB.mota).slice(0, 110)}` : "";
+
+  const diffNote =
+    diff > 0
+      ? `**${cheaper.tensp}** tiết kiệm hơn **${diff.toLocaleString("vi-VN")}đ** so với **${pricier.tensp}**.`
+      : `Hai mẫu có mức giá tương đương nhau (**${priceA.toLocaleString("vi-VN")}đ**).`;
+
+  let voucherHint = "";
+  if (activeVouchers.length > 0) {
+    const v = activeVouchers[0];
+    voucherHint = `\n- 🎟️ Mẹo tiết kiệm: Đừng quên áp mã **${v.mavoucher}** tại trang Thanh toán (hỗ trợ trả góp **0%**).`;
+  }
+
+  return `Mình so sánh nhanh **${prodA.tensp}** và **${prodB.tensp}** tại HP STORE để bạn dễ chọn nhé:\n\n` +
+    `1. **${prodA.tensp}**\n` +
+    `  - Giá bán: **${priceA.toLocaleString("vi-VN")}đ** (góp 0% ~ **${Math.round(priceA / 12).toLocaleString("vi-VN")}đ/tháng**)\n` +
+    `  - Đánh giá: ${formatRating(prodA)}\n` +
+    `  - Tồn kho: ${formatStock(prodA)}${descA}\n\n` +
+    `2. **${prodB.tensp}**\n` +
+    `  - Giá bán: **${priceB.toLocaleString("vi-VN")}đ** (góp 0% ~ **${Math.round(priceB / 12).toLocaleString("vi-VN")}đ/tháng**)\n` +
+    `  - Đánh giá: ${formatRating(prodB)}\n` +
+    `  - Tồn kho: ${formatStock(prodB)}${descB}\n\n` +
+    `💡 **Kết luận nên chọn máy nào?**\n` +
+    `- ${diffNote}\n` +
+    `- Chọn **${cheaper.tensp}** nếu bạn ưu tiên **tối ưu chi phí** mà vẫn đảm bảo hiệu năng chính hãng.\n` +
+    `- Chọn **${pricier.tensp}** nếu bạn muốn **trải nghiệm cao cấp / cấu hình nhỉnh hơn** cho nhu cầu dùng lâu dài.${voucherHint}\n\n` +
+    `Bạn có thể bấm trực tiếp vào 2 thẻ sản phẩm bên dưới để xem chi tiết hoặc thêm vào giỏ nhé!`;
+}
+
 function buildLocalFallbackReply(
   userMessage,
   suggested,
@@ -390,6 +616,48 @@ function buildLocalFallbackReply(
   }
   if (/thanh toan|tra gop|chuyen khoan|cod|voucher|ma giam gia/.test(norm)) {
     return "HP STORE hỗ trợ thanh toán **COD**, **Chuyển khoản QR VietQR** và **trả góp 0%**. Tại trang Thanh toán bạn có thể nhập hoặc bấm chọn nhanh **Mã giảm giá (Voucher)** và đổi điểm HP Member!";
+  }
+
+  // 1.5 So sánh 2 sản phẩm trực tiếp (VD: "so sánh iPhone 15 và Samsung S24", "nên mua A hay B")
+  if (isCompareQuery(norm)) {
+    const comparePair = findProductsToCompare(
+      categoryMatchedAll.length >= 2 ? categoryMatchedAll : allProducts,
+      norm,
+      suggested,
+    );
+    if (comparePair.length === 2) {
+      return buildCompareReply(comparePair[0], comparePair[1], activeVouchers);
+    }
+  }
+
+  // 1.6 Tư vấn theo nhu cầu sử dụng (Gaming / Văn phòng - Học tập / Chụp ảnh - Quay phim)
+  const usageNeed = detectUsageNeed(norm);
+  if (usageNeed && !isExclusionQuery) {
+    const needPool =
+      categoryMatchedAll.length > 0 && matchedCategoryLabels.length > 0
+        ? categoryMatchedAll
+        : allProducts;
+    const pickedForNeed = selectProductsForNeed(needPool, usageNeed, priceIntent);
+    if (pickedForNeed.length > 0) {
+      const catLabel =
+        matchedCategoryLabels.length > 0
+          ? matchedCategoryLabels.join(" / ")
+          : "sản phẩm";
+      const lines = pickedForNeed.map((p, idx) => {
+        const price = Number(p.giaban || 0);
+        const priceStr = price.toLocaleString("vi-VN") + "đ";
+        const stockStr =
+          Number(p.soluongton || 0) > 0
+            ? `còn ${Math.round(Number(p.soluongton))} SP`
+            : "tạm hết hàng";
+        const noteDesc = p.mota ? ` · ${String(p.mota).slice(0, 75)}` : "";
+        return `${idx + 1}. **${p.tensp}** — **${priceStr}** (${stockStr})${noteDesc}`;
+      });
+      const topVoucher = activeVouchers[0]
+        ? `\n- 🎟️ Gợi ý tiết kiệm: Nhập mã **${activeVouchers[0].mavoucher}** tại trang Thanh toán (hỗ trợ trả góp **0%** 6–12 tháng).`
+        : `\n- 💳 Hỗ trợ **trả góp 0%** và bảo hành chính hãng **12 tháng** (1 đổi 1 trong 30 ngày).`;
+      return `Với nhu cầu **${usageNeed.label}**, mình khuyên bạn ${usageNeed.adviceSummary}.\n\nDưới đây là các mẫu **${catLabel}** phù hợp nhất đang có tại **HP STORE**:\n\n${lines.join("\n")}${topVoucher}\n\nBạn có thể bấm trực tiếp thẻ sản phẩm bên dưới để xem chi tiết, hoặc nhắn *"So sánh [máy A] và [máy B]"* để mình phân tích kỹ hơn nhé! 😊`;
+    }
   }
 
   // 2. Khách băn khoăn sản phẩm có tốt / phù hợp không HOẶC xác nhận muốn tư vấn tiếp sản phẩm vừa nhắc
@@ -965,6 +1233,30 @@ const aiChatController = {
           focusedProduct = histProd;
           suggested = [histProd];
           categoryMatchedAll = [histProd];
+        }
+      }
+
+      // Đồng bộ thẻ sản phẩm hiển thị bên dưới khung chat khi khách So sánh 2 máy hoặc hỏi theo Nhu cầu
+      if (isCompareQuery(norm)) {
+        const comparePair = findProductsToCompare(
+          categoryMatchedAll.length >= 2 ? categoryMatchedAll : allProducts,
+          norm,
+          suggested,
+        );
+        if (comparePair.length === 2) {
+          suggested = comparePair;
+        }
+      } else {
+        const usageNeed = detectUsageNeed(norm);
+        if (usageNeed && !isExclusionQuery) {
+          const needPool =
+            categoryMatchedAll.length > 0 && matchedCategoryLabels.length > 0
+              ? categoryMatchedAll
+              : allProducts;
+          const pickedForNeed = selectProductsForNeed(needPool, usageNeed, priceIntent);
+          if (pickedForNeed.length > 0) {
+            suggested = pickedForNeed;
+          }
         }
       }
 
