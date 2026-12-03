@@ -169,10 +169,10 @@ export function renderHeader() {
                   <span id="currentLocationText">TP. Hồ Chí Minh</span>
                 </div>
               </button>
-              <ul class="dropdown-menu shadow">
-                <li><a class="dropdown-item" href="#" onclick="document.getElementById('currentLocationText').innerText='TP. Hồ Chí Minh'; return false;"><i class="fa-solid fa-building me-2 text-danger"></i>Chi nhánh 1: TP. Hồ Chí Minh</a></li>
-                <li><a class="dropdown-item" href="#" onclick="document.getElementById('currentLocationText').innerText='Hà Nội'; return false;"><i class="fa-solid fa-landmark me-2 text-primary"></i>Chi nhánh 2: Hà Nội (Cầu Giấy)</a></li>
-                <li><a class="dropdown-item" href="#" onclick="document.getElementById('currentLocationText').innerText='Kho Tổng Trung Tâm'; return false;"><i class="fa-solid fa-warehouse me-2 text-warning"></i>Kho Tổng Trung Tâm</a></li>
+              <ul class="dropdown-menu shadow" id="headerBranchDropdown">
+                <li><a class="dropdown-item hp-branch-option" href="#" data-makho="KHO_CN1" data-label="TP. Hồ Chí Minh"><i class="fa-solid fa-building me-2 text-danger"></i>Chi nhánh 1: TP. Hồ Chí Minh</a></li>
+                <li><a class="dropdown-item hp-branch-option" href="#" data-makho="KHO_CN2" data-label="Hà Nội"><i class="fa-solid fa-landmark me-2 text-primary"></i>Chi nhánh 2: Hà Nội (Cầu Giấy)</a></li>
+                <li><a class="dropdown-item hp-branch-option" href="#" data-makho="KHO_TONG" data-label="Kho Tổng Trung Tâm"><i class="fa-solid fa-warehouse me-2 text-warning"></i>Kho Tổng Trung Tâm</a></li>
               </ul>
             </div>
           </div>
@@ -216,6 +216,33 @@ export function renderHeader() {
   if (cartBtn) {
     cartBtn.addEventListener("click", () => {
       window.location.href = "/src/pages/cart.html";
+    });
+  }
+
+  // Đồng bộ chọn chi nhánh ("Xem kho tại") lưu vào localStorage
+  const branchLabelMap = {
+    KHO_CN1: "TP. Hồ Chí Minh",
+    KHO_CN2: "Hà Nội",
+    KHO_TONG: "Kho Tổng Trung Tâm",
+  };
+  const savedMakho = localStorage.getItem("hpstore_selected_makho");
+  const locTextEl = document.getElementById("currentLocationText");
+  if (savedMakho && branchLabelMap[savedMakho] && locTextEl) {
+    locTextEl.innerText = branchLabelMap[savedMakho];
+  }
+  const branchDropdown = document.getElementById("headerBranchDropdown");
+  if (branchDropdown) {
+    branchDropdown.querySelectorAll(".hp-branch-option").forEach((item) => {
+      item.addEventListener("click", (e) => {
+        e.preventDefault();
+        const makho = item.getAttribute("data-makho") || "KHO_TONG";
+        const label = item.getAttribute("data-label") || branchLabelMap[makho];
+        localStorage.setItem("hpstore_selected_makho", makho);
+        if (locTextEl) locTextEl.innerText = label;
+        window.dispatchEvent(
+          new CustomEvent("hpstore:branchChanged", { detail: { makho, label } }),
+        );
+      });
     });
   }
 }

@@ -596,6 +596,134 @@ class WarehouseModel {
       client.release();
     }
   }
+
+  // 9. Phân bổ nhanh tồn kho từ Kho Tổng ra 3 chi nhánh (Kho Tổng 40% · TP.HCM 35% · Hà Nội 25%)
+  // Đảm bảo tổng tồn kho không đổi và khớp 100% mã chi nhánh/kho với giao diện Header
+  static async autoDistributeToBranches(forceRebalance = false) {
+    const client = await pool.connect();
+    try {
+      await client.query("SET search_path TO qlbh, public");
+      await client.query("BEGIN");
+
+      // 1. Đảm bảo 3 chi nhánh và 3 kho khớp đúng tên & mã với giao diện Header
+      await client.query(`
+        INSERT INTO chinhanh (machinhanh, tenchinhanh, diachi, trangthai)
+        VALUES
+          ('CN_CHINH', 'Kho Tổng Trung Tâm', 'Trụ sở chính HP STORE', 'HOAT_DONG'),
+          ('CN_1', 'Chi nhánh 1: TP. Hồ Chí Minh', 'Quận 1, TP. Hồ Chí Minh', 'HOAT_DONG'),
+          ('CN_2', 'Chi nhánh 2: Hà Nội (Cầu Giấy)', 'Quận Cầu Giấy, Hà Nội', 'HOAT_DONG')
+        ON CONFLICT (machinhanh) DO NOTHING
+      `);
+
+      await client.query(`
+        INSERT INTO khohang (makho, machinhanh, tenkho, loaikho, trangthai)
+        VALUES
+          ('KHO_TONG', 'CN_CHINH', 'Kho Tổng Trung Tâm', 'TONG', 'HOAT_DONG'),
+          ('KHO_CN1', 'CN_1', 'Kho Chi nhánh 1 - TP. Hồ Chí Minh', 'CHINHANH', 'HOAT_DONG'),
+          ('KHO_CN2', 'CN_2', 'Kho Chi nhánh 2 - Hà Nội (Cầu Giấy)', 'CHINHANH', 'HOAT_DONG')
+        ON CONFLICT (makho) DO NOTHING
+      `);
+
+      // 2. Lấy toàn bộ tồn kho hiện tại theo từng sản phẩm
+      const stockRows = await client.query(`
+        SELECT
+          sp.masp,
+          sp.tensp,
+          COALESCE(SUM(CASE WHEN tk.makho = 'KHO_TONG' THEN tk.soluongton ELSE 0 END), 0)::INT AS kho_tong,
+          COALESCE(SUM(CASE WHEN tk.makho = 'KHO_CN1' THEN tk.soluongton ELSE 0 END), 0)::INT AS kho_cn1,
+          COALESCE(SUM(CASE WHEN tk.makho = 'KHO_CN2' THEN tk.soluongton ELSE 0 END), 0)::INT AS kho_cn2
+        FROM sanpham sp
+        LEFT JOIN tonkho tk ON sp.masp = tk.masp
+        GROUP BY sp.masp, sp.tensp
+        ORDER BY sp.masp ASC
+      `);
+
+      let distributedCount = 0;
+      let skippedCount = 0;
+      const totals = { KHO_TONG: 0, KHO_CN1: 0, KHO_CN2: 0 };
+
+      for (const row of stockRows.rows) {
+        const curTong = Math.max(0, parseInt(row.kho_tong, 10) || 0);
+        const curCn1 = Math.max(0, parseInt(row.kho_cn1, 10) || 0);
+        const curCn2 = Math.max(0, parseInt(row.kho_cn2, 10) || 0);
+        const total = curTong + curCn1 + curCn2;
+
+        // Chỉ chia các sản phẩm có hàng >= 2; nếu chưa bật forceRebalance thì bỏ qua SP đã có hàng ở chi nhánh
+        if (total < 2 || (!forceRebalance && (curCn1 > 0 || curCn2 > 0))) {
+          skippedCount += 1;
+          totals.KHO_TONG += curTong;
+          totals.KHO_CN1 += curCn1;
+          totals.KHO_CN2 += curCn2;
+          continue;
+        }
+
+        let newTong = 0;
+        let newCn1 = 0;
+        let newCn2 = 0;
+
+        if (total === 2) {
+          newTong = 1;
+          newCn1 = 1;
+          newCn2 = 0;
+        } else {
+          newCn1 = Math.max(1, Math.round(total * 0.35));
+          newCn2 = Math.max(1, Math.round(total * 0.25));
+          newTong = total - newCn1 - newCn2;
+          if (newTong < 1) {
+            newTong = 1;
+            const rem = total - 1;
+            newCn1 = Math.ceil(rem / 2);
+            newCn2 = rem - newCn1;
+          }
+        }
+
+        const targets = [
+          { makho: "KHO_TONG", oldVal: curTong, newVal: newTong },
+          { makho: "KHO_CN1", oldVal: curCn1, newVal: newCn1 },
+          { makho: "KHO_CN2", oldVal: curCn2, newVal: newCn2 },
+        ];
+
+        for (const t of targets) {
+          await client.query(
+            `INSERT INTO tonkho (makho, masp, soluongton, soluongtamgiu, ngaycapnhat)
+             VALUES ($1, $2, $3, 0, NOW())
+             ON CONFLICT (makho, masp)
+             DO UPDATE SET soluongton = EXCLUDED.soluongton, ngaycapnhat = NOW()`,
+            [t.makho, row.masp, t.newVal],
+          );
+
+          const diff = t.newVal - t.oldVal;
+          if (diff !== 0) {
+            const loaiGD = diff > 0 ? 1 : 2;
+            const maGD = `PB${crypto.randomBytes(8).toString("hex").toUpperCase()}`;
+            await client.query(
+              `INSERT INTO giaodichkho (magd, masp, makho, loaigd, soluong, tontruoc, tonsau, ngaygd)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())`,
+              [maGD, row.masp, t.makho, loaiGD, Math.abs(diff), t.oldVal, t.newVal],
+            );
+          }
+        }
+
+        distributedCount += 1;
+        totals.KHO_TONG += newTong;
+        totals.KHO_CN1 += newCn1;
+        totals.KHO_CN2 += newCn2;
+      }
+
+      await client.query("COMMIT");
+      return {
+        distributedCount,
+        skippedCount,
+        totalProducts: stockRows.rows.length,
+        totals,
+      };
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
 }
 
 module.exports = WarehouseModel;

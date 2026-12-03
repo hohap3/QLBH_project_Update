@@ -38,4 +38,11 @@ router.put(
   WarehouseController.rejectTransferRequest,
 );
 
+// 6. Phân bổ nhanh hàng loạt từ Kho Tổng ra 3 chi nhánh (Kho Tổng / TP.HCM / Hà Nội)
+router.post(
+  "/auto-distribute",
+  authorizeRoles("Manager", "Admin"),
+  WarehouseController.autoDistributeToBranches,
+);
+
 module.exports = router;

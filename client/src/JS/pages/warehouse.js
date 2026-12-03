@@ -78,11 +78,84 @@ export async function initWarehouseManager() {
   const btnOpenTransferRequest = document.getElementById(
     "btnOpenTransferRequestModal",
   );
+  const btnAutoDistribute = document.getElementById(
+    "btnAutoDistributeBranches",
+  );
 
   if (!isManager) {
     // Nhân viên chỉ lập yêu cầu chuyển kho, không tự nhập/xuất hoặc điều chuyển trực tiếp
     if (btnOpenModal) btnOpenModal.classList.add("d-none");
     if (btnOpenDirectTransfer) btnOpenDirectTransfer.classList.add("d-none");
+    if (btnAutoDistribute) btnAutoDistribute.classList.add("d-none");
+  }
+
+  if (btnAutoDistribute) {
+    btnAutoDistribute.onclick = async (e) => {
+      e.preventDefault();
+      const ask = await Swal.fire({
+        title: "Phân bổ sản phẩm ra 3 chi nhánh?",
+        html: `
+          <div class="text-start small">
+            <p class="mb-2">Hệ thống sẽ tự động chia đều tồn kho các sản phẩm đang nằm dồn ở <b>Kho Tổng</b> sang đủ 3 kho khớp với giao diện website:</p>
+            <ul class="mb-2">
+              <li><b>Kho Tổng Trung Tâm (KHO_TONG):</b> ~40%</li>
+              <li><b>Chi nhánh 1 - TP. Hồ Chí Minh (KHO_CN1):</b> ~35%</li>
+              <li><b>Chi nhánh 2 - Hà Nội Cầu Giấy (KHO_CN2):</b> ~25%</li>
+            </ul>
+            <p class="text-success fw-semibold mb-0"><i class="fa-solid fa-shield-check me-1"></i>Tổng số lượng tồn kho toàn hệ thống được giữ nguyên 100%.</p>
+          </div>
+        `,
+        icon: "question",
+        showCancelButton: true,
+        confirmButtonColor: "#2563eb",
+        cancelButtonColor: "#64748b",
+        confirmButtonText: "Phân bổ ngay",
+        cancelButtonText: "Hủy",
+      });
+      if (!ask.isConfirmed) return;
+
+      Swal.fire({
+        title: "Đang phân bổ tồn kho...",
+        text: "Vui lòng chờ trong giây lát",
+        allowOutsideClick: false,
+        didOpen: () => Swal.showLoading(),
+      });
+
+      try {
+        const res = await axios.post(
+          `${BASE_URL}/warehouse/auto-distribute`,
+          { forceRebalance: false },
+          { headers: getAuthHeaders() },
+        );
+        const d = res.data?.data || {};
+        const totals = d.totals || {};
+        await Swal.fire({
+          icon: "success",
+          title: "Phân bổ chi nhánh thành công!",
+          html: `
+            <div class="text-start small">
+              <p class="mb-2">${res.data?.message || ""}</p>
+              <div class="p-2 rounded-3 bg-light border">
+                <div><b>Kho Tổng (KHO_TONG):</b> ${Number(totals.KHO_TONG || 0).toLocaleString("vi-VN")} sản phẩm</div>
+                <div><b>Chi nhánh 1 - TP.HCM (KHO_CN1):</b> ${Number(totals.KHO_CN1 || 0).toLocaleString("vi-VN")} sản phẩm</div>
+                <div><b>Chi nhánh 2 - Hà Nội (KHO_CN2):</b> ${Number(totals.KHO_CN2 || 0).toLocaleString("vi-VN")} sản phẩm</div>
+              </div>
+            </div>
+          `,
+          confirmButtonColor: "#2563eb",
+        });
+        fetchWarehouseLogs(1);
+      } catch (err) {
+        Swal.fire({
+          icon: "error",
+          title: "Phân bổ thất bại",
+          text:
+            err.response?.data?.message ||
+            "Không thể phân bổ tồn kho lúc này.",
+          confirmButtonColor: "#ef4444",
+        });
+      }
+    };
   }
 
   if (btnOpenModal) {

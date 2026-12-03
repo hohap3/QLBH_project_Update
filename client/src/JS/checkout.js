@@ -32,6 +32,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   // 🟢 ĐÃ CẬP NHẬT: Đảm bảo dropdown địa chính được nạp danh sách Tỉnh trước khi fill dữ liệu người dùng
   await Promise.all([initLocationDropdowns(), loadBankConfigFromServer()]);
   autofillUserInfo();
+  // Đồng bộ chi nhánh khách đã chọn trên thanh Header ("Xem kho tại")
+  const savedBranch = localStorage.getItem("hpstore_selected_makho");
+  if (savedBranch) {
+    const branchRadio = document.querySelector(
+      `input[name="checkoutBranch"][value="${savedBranch}"]`,
+    );
+    if (branchRadio) branchRadio.checked = true;
+  }
   renderCheckoutSummary();
 
   const shippingOptions = document.querySelectorAll(

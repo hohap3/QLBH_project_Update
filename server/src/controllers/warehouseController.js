@@ -421,6 +421,28 @@ class WarehouseController {
       });
     }
   }
+
+  // [POST] /api/warehouse/auto-distribute (Chỉ ADMIN / MANAGER)
+  static async autoDistributeToBranches(req, res) {
+    try {
+      const forceRebalance = Boolean(req.body?.forceRebalance);
+      const result = await WarehouseModel.autoDistributeToBranches(forceRebalance);
+      res.status(200).json({
+        success: true,
+        message:
+          result.distributedCount > 0
+            ? `Đã phân bổ thành công ${result.distributedCount} sản phẩm ra 3 kho chi nhánh!`
+            : "Tất cả sản phẩm đủ điều kiện đã được phân bổ ra chi nhánh trước đó.",
+        data: result,
+      });
+    } catch (error) {
+      console.error("AUTO DISTRIBUTE ERROR:", error);
+      res.status(500).json({
+        success: false,
+        message: error.message || "Lỗi khi phân bổ sản phẩm ra các chi nhánh!",
+      });
+    }
+  }
 }
 
 module.exports = WarehouseController;
