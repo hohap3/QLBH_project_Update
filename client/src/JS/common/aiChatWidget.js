@@ -269,12 +269,9 @@ function injectStyles() {
       background: #ffffff;
       border-top: 1px solid #f1f5f9;
       display: flex;
-      flex-wrap: nowrap;
-      overflow-x: auto;
+      flex-wrap: wrap;
       gap: 6px;
-      scrollbar-width: none;
     }
-    .hp-ai-quick-chips::-webkit-scrollbar { display: none; }
     .hp-ai-chip {
       border: 1px solid #cbd5e1;
       background: #f8fafc;
@@ -585,6 +582,21 @@ export function initAiChatWidget() {
         .map((m) => ({ role: m.role === "user" ? "user" : "model", text: m.text }));
 
       try {
+        let authToken = localStorage.getItem("token") || "";
+        if (!authToken) {
+          try {
+            const u = JSON.parse(
+              localStorage.getItem("hpstore_user") ||
+                localStorage.getItem("user") ||
+                "null",
+            );
+            authToken = u?.token || "";
+          } catch {
+            authToken = "";
+          }
+        }
+        const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
+
         const res = await axios.post(
           `${getApiBase()}/ai/chat`,
           {
@@ -592,7 +604,7 @@ export function initAiChatWidget() {
             history: historyPayload,
             currentProductId,
           },
-          { timeout: 18000 },
+          { headers, timeout: 18000 },
         );
         typingEl.remove();
 

@@ -285,8 +285,25 @@ function buildLocalFallbackReply(
   activeVouchers = [],
   userOrders = null,
   isOrderQuery = false,
+  userMemberInfo = null,
+  isPointsQuery = false,
 ) {
   const norm = normalizeVi(userMessage);
+
+  // 0.0 Tra cứu điểm tích lũy & hạng thành viên HP Member
+  if (isPointsQuery) {
+    if (userMemberInfo === null) {
+      return "Để mình kiểm tra số **điểm tích lũy HP Member** giúp bạn, bạn vui lòng **Đăng nhập** tài khoản trước nhé! Khi tích điểm bạn có thể đổi giảm **5% (75 điểm)**, **10% (150 điểm)** hoặc **15% (225 điểm)** ngay tại trang Thanh toán.";
+    }
+    const pts = Math.max(0, Number(userMemberInfo.diemtichluy || 0));
+    const tier = pts >= 100 ? "HP VIP 👑" : "HP Member ⭐";
+    let eligible = "chưa đủ mốc tối thiểu (cần từ **75 điểm** để giảm 5%)";
+    if (pts >= 225) eligible = "đủ đổi mốc cao nhất **giảm 15%** (225 điểm)";
+    else if (pts >= 150) eligible = "đủ đổi mốc **giảm 10%** (150 điểm)";
+    else if (pts >= 75) eligible = "đủ đổi mốc **giảm 5%** (75 điểm)";
+
+    return `Tài khoản của bạn hiện đang ở hạng **${tier}** với **${pts.toLocaleString("vi-VN")} điểm tích lũy** — ${eligible}!\n\nMốc đổi thưởng HP STORE:\n- **75 điểm** → Giảm **5%**\n- **150 điểm** → Giảm **10%**\n- **225 điểm** → Giảm **15%**\n\nBạn có thể dùng điểm kết hợp thêm **mã Voucher** tại trang Thanh toán nhé!`;
+  }
 
   // 0. Tra cứu tình trạng đơn hàng của khách đã đăng nhập
   if (isOrderQuery) {
@@ -427,6 +444,8 @@ async function callGeminiWithGuardrail(
   focusedProduct = null,
   activeVouchers = [],
   userOrders = null,
+  userMemberInfo = null,
+  crossSellAccessories = [],
 ) {
   const apiKey = (process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey) return null;
@@ -445,6 +464,7 @@ async function callGeminiWithGuardrail(
     danhMuc: p.tendanhmuc || p.madanhmuc,
     giaBan: Number(p.giaban || 0),
     tonKho: Math.round(Number(p.soluongton || 0)),
+    tonKhoChiNhanh: p.branchStock || undefined,
     daBan: Number(p.tongdaban || 0),
     saoTB: Number(p.diemtrungbinh || 0),
     soDanhGia: Number(p.sodanhgia || 0),
@@ -458,6 +478,7 @@ async function callGeminiWithGuardrail(
         danhMuc: focusedProduct.tendanhmuc,
         giaBan: Number(focusedProduct.giaban || 0),
         tonKho: Math.round(Number(focusedProduct.soluongton || 0)),
+        tonKhoChiNhanh: focusedProduct.branchStock || undefined,
         daBan: Number(focusedProduct.tongdaban || 0),
         saoTB: Number(focusedProduct.diemtrungbinh || 0),
         soDanhGia: Number(focusedProduct.sodanhgia || 0),
@@ -465,6 +486,22 @@ async function callGeminiWithGuardrail(
         nhanXetGanDay: focusedProduct.recentReviews || [],
       })}\nNếu khách hỏi "máy này / sản phẩm này có tốt không, có hợp với mình không" thì hãy phân tích trực tiếp sản phẩm đang xem này!`
     : "";
+
+  const memberContext =
+    userMemberInfo !== null
+      ? `\nTHÔNG TIN THÀNH VIÊN KHÁCH ĐANG ĐĂNG NHẬP:\n- Điểm tích lũy: ${Number(userMemberInfo.diemtichluy || 0)} điểm (Hạng: ${Number(userMemberInfo.diemtichluy || 0) >= 100 ? "HP VIP" : "HP Member"})\n- Mốc đổi điểm: 75 điểm = giảm 5%, 150 điểm = giảm 10%, 225 điểm = giảm 15%.`
+      : "\nKHÁCH CHƯA ĐĂNG NHẬP (Mốc đổi điểm HP Member: 75đ = 5%, 150đ = 10%, 225đ = 15%).";
+
+  const crossSellContext =
+    crossSellAccessories.length > 0
+      ? `\nPHỤ KIỆN / TAI NGHE CÒN HÀNG CÓ THỂ GỢI Ý MUA KÈM (nếu khách hỏi mua điện thoại/laptop):\n${JSON.stringify(
+          crossSellAccessories.map((a) => ({
+            tenSP: a.tensp,
+            giaBan: Number(a.giaban || 0),
+            tonKho: Math.round(Number(a.soluongton || 0)),
+          })),
+        )}`
+      : "";
 
   const voucherContext =
     activeVouchers.length > 0
@@ -508,6 +545,11 @@ NHIỆM VỤ CHÍNH:
    - **Phù hợp với ai** (nhu cầu học tập, làm việc, chụp ảnh, chơi game, ngân sách...).
    - **Gợi ý cân nhắc** (nếu cần so với tầm giá hoặc hỏi thêm 1 câu ngắn về nhu cầu để chốt giúp khách).
 2. **Hướng dẫn sử dụng website HP STORE:** Khi khách hỏi cách đăng ký, tìm kiếm, áp mã Voucher, thanh toán QR/COD, hủy đơn, xem hóa đơn, đánh giá hay đổi mật khẩu, hãy hướng dẫn từng bước rõ ràng, ngắn gọn theo mục HƯỚNG DẪN SỬ DỤNG WEBSITE bên dưới.
+3. **Tồn kho từng chi nhánh, Tính trả góp 0% & So sánh & Gợi ý mua kèm:**
+   - Khi khách hỏi chi nhánh TP.HCM / Hà Nội / Kho Tổng còn hàng không → đọc chính xác trường \`tonKhoChiNhanh\` (\`khoTong\`, \`cn1_HCM\`, \`cn2_HaNoi\`).
+   - Khi khách hỏi tính trả góp 0% (6/9/12 tháng) hoặc giá sau khi áp Voucher / Điểm HP Member → tính toán chính xác và trình bày rõ số tiền giảm + số tiền góp mỗi tháng.
+   - Khi khách hỏi so sánh 2–3 sản phẩm → so sánh ngắn gọn theo Giá, Đánh giá sao, Điểm mạnh và kết luận ai nên chọn máy nào.
+   - Khi khách sắp chọn mua điện thoại/laptop, có thể gợi ý thêm 1 phụ kiện/tai nghe mua kèm từ danh sách còn hàng (nếu tự nhiên, không ép buộc).
 
 PHONG CÁCH GIAO TIẾP:
 - Xưng hô tự nhiên ("mình" – "bạn"), thân thiện, dễ hiểu, có thể dùng 1–2 emoji tinh tế.
@@ -517,7 +559,7 @@ QUY TẮC BẮT BUỘC (GUARDRAIL):
 1. CHỈ tư vấn dựa trên danh sách sản phẩm THẬT trong JSON bên dưới, chính sách cửa hàng và hướng dẫn website. TUYỆT ĐỐI KHÔNG bịa sản phẩm, giá bán, tồn kho hoặc tính năng website không tồn tại.
 2. Hiểu đúng ý định loại trừ (VD: "Ngoài laptop ra còn bán gì?") và lọc đúng khoảng giá (VD: "dưới 30 triệu").
 3. Nếu khách hỏi nội dung hoàn toàn ngoài phạm vi mua sắm / công nghệ / HP STORE, từ chối lịch sự trong 1 câu và mời khách hỏi về sản phẩm hoặc cách dùng website HP STORE.
-${contextHint}${focusedContext}${voucherContext}${ordersContext}
+${contextHint}${focusedContext}${voucherContext}${ordersContext}${memberContext}${crossSellContext}
 
 TẤT CẢ DANH MỤC HIỆN CÓ TẠI HP STORE:
 ${allCategoryNames.join(", ")}
@@ -548,9 +590,18 @@ ${JSON.stringify(compactCatalog)}
 
   for (const model of modelCandidates) {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 14000);
+    const timeout = setTimeout(() => controller.abort(), 15000);
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const generationConfig = {
+        temperature: 0.45,
+        maxOutputTokens: 1024,
+      };
+      // Gemini 2.5 Flash mặc định tiêu tốn token vào thinking nội bộ nếu không đặt thinkingBudget: 0
+      if (model.includes("2.5")) {
+        generationConfig.thinkingConfig = { thinkingBudget: 0 };
+      }
+
       const response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -558,10 +609,7 @@ ${JSON.stringify(compactCatalog)}
         body: JSON.stringify({
           system_instruction: { parts: [{ text: systemInstruction }] },
           contents,
-          generationConfig: {
-            temperature: 0.45,
-            maxOutputTokens: 450,
-          },
+          generationConfig,
         }),
       });
 
@@ -575,11 +623,15 @@ ${JSON.stringify(compactCatalog)}
       }
 
       const data = await response.json();
-      const text = data?.candidates?.[0]?.content?.parts
-        ?.map((p) => p.text || "")
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      // Loại bỏ các part thought nội bộ, chỉ lấy nội dung trả lời thật
+      const text = parts
+        .filter((p) => !p.thought && typeof p.text === "string")
+        .map((p) => p.text)
         .join("")
         .trim();
-      if (text) {
+
+      if (text && text.length >= 12) {
         return { text, model };
       }
     } catch (err) {
@@ -652,6 +704,35 @@ const aiChatController = {
         `);
       }
       const allProducts = catalogRes.rows || [];
+
+      // Nạp tồn kho chi tiết từng chi nhánh (KHO_TONG, KHO_CN1 TP.HCM, KHO_CN2 Hà Nội)
+      try {
+        const branchStockRes = await pool.query(
+          `SELECT masp, makho, soluongton::int AS soluongton FROM tonkho`,
+        );
+        const branchMap = new Map();
+        for (const row of branchStockRes.rows || []) {
+          const id = String(row.masp);
+          if (!branchMap.has(id)) {
+            branchMap.set(id, { khoTong: 0, cn1_HCM: 0, cn2_HaNoi: 0 });
+          }
+          const entry = branchMap.get(id);
+          const qty = Math.max(0, Number(row.soluongton || 0));
+          if (row.makho === "KHO_CN1") entry.cn1_HCM = qty;
+          else if (row.makho === "KHO_CN2") entry.cn2_HaNoi = qty;
+          else entry.khoTong = qty;
+        }
+        allProducts.forEach((p) => {
+          p.branchStock = branchMap.get(String(p.masp)) || {
+            khoTong: Math.round(Number(p.soluongton || 0)),
+            cn1_HCM: 0,
+            cn2_HaNoi: 0,
+          };
+        });
+      } catch {
+        // Giữ tổng tồn kho chung nếu chưa đọc được chi tiết từng kho
+      }
+
       const allCategoryNames = [
         ...new Set(
           allProducts.map((p) => p.tendanhmuc || p.madanhmuc).filter(Boolean),
@@ -694,25 +775,95 @@ const aiChatController = {
       // Kiểm tra nếu khách hỏi về tình trạng đơn hàng cá nhân -> đọc theo JWT token (nếu đã đăng nhập)
       const norm = normalizeVi(message);
       const isOrderQuery =
-        /(?:don hang cua|tinh trang don|don giao toi dau|don gan nhat|kiem tra don|tra cuu don|don cua minh|don cua toi|\bdh\d{4,}\b)/.test(
+        /(?:don hang|tinh trang don|don giao|don gan nhat|kiem tra don|tra cuu don|don cua minh|don cua toi|\bdh\d{4,}\b)/.test(
           norm,
         );
+      // Kiểm tra nếu khách hỏi về điểm tích lũy / hạng thành viên HP Member
+      const isPointsQuery =
+        /(?:diem tich luy|bao nhieu diem|diem thuong|hang thanh vien|hp member|hp vip|doi diem)/.test(
+          norm,
+        ) && !/voucher|ma giam gia|tra gop/.test(norm);
+
       let userOrders = null;
+      let userMemberInfo = null;
       const loggedInUserId = getOptionalUserId(req);
       if (loggedInUserId) {
         try {
-          const ordRes = await pool.query(
-            `SELECT madonhang, ngaydat, trangthai, tongtien
-             FROM donhang
-             WHERE manguoidung = $1
-             ORDER BY ngaydat DESC
-             LIMIT 5`,
-            [loggedInUserId],
-          );
+          const [ordRes, memRes] = await Promise.all([
+            pool.query(
+              `SELECT dh.madonhang, dh.ngaydat, dh.trangthai, dh.tongtien
+               FROM donhang dh
+               WHERE dh.manguoidung = $1
+                  OR dh.makh IN (SELECT makh FROM khachhang WHERE mand = $1)
+               ORDER BY dh.ngaydat DESC
+               LIMIT 5`,
+              [loggedInUserId],
+            ),
+            pool.query(
+              `SELECT diemtichluy FROM khachhang WHERE mand = $1 LIMIT 1`,
+              [loggedInUserId],
+            ),
+          ]);
           userOrders = ordRes.rows || [];
+          userMemberInfo = {
+            diemtichluy: Number(memRes.rows?.[0]?.diemtichluy || 0),
+          };
         } catch {
           userOrders = [];
+          userMemberInfo = { diemtichluy: 0 };
         }
+      }
+
+      // Nếu khách hỏi trực tiếp điểm tích lũy cá nhân -> trả lời chính xác 100% từ DB
+      if (isPointsQuery) {
+        const pointsReply = buildLocalFallbackReply(
+          message,
+          [],
+          allProducts,
+          { minPrice: null, maxPrice: null },
+          [],
+          false,
+          [],
+          false,
+          null,
+          activeVouchers,
+          userOrders,
+          false,
+          userMemberInfo,
+          true,
+        );
+        return res.status(200).json({
+          success: true,
+          reply: pointsReply,
+          source: "points-lookup",
+          products: [],
+        });
+      }
+
+      // Nếu khách hỏi trực tiếp tra cứu đơn hàng -> trả lời chính xác 100% từ DB (không để AI trả lời lan man)
+      if (isOrderQuery) {
+        const orderReply = buildLocalFallbackReply(
+          message,
+          [],
+          allProducts,
+          { minPrice: null, maxPrice: null },
+          [],
+          false,
+          [],
+          false,
+          null,
+          activeVouchers,
+          userOrders,
+          true,
+          userMemberInfo,
+          false,
+        );
+        return res.status(200).json({
+          success: true,
+          reply: orderReply,
+          source: "order-lookup",
+          products: [],
+        });
       }
 
       const selection = selectRelevantProducts(allProducts, message);
@@ -724,6 +875,17 @@ const aiChatController = {
         relaxedPrice,
         priceIntent,
       } = selection;
+
+      // Phụ kiện/tai nghe còn hàng để AI có thể gợi ý mua kèm tự nhiên khi khách hỏi mua điện thoại/laptop
+      const crossSellAccessories = allProducts
+        .filter((p) => {
+          const hay = normalizeVi(`${p.tendanhmuc || ""} ${p.madanhmuc || ""} ${p.tensp || ""}`);
+          return (
+            Number(p.soluongton || 0) > 0 &&
+            (hay.includes("phu kien") || hay.includes("tai nghe") || hay.includes("accessor"))
+          );
+        })
+        .slice(0, 3);
 
       const catalogForGemini =
         isExclusionQuery || matchedCategoryLabels.length > 0
@@ -739,6 +901,8 @@ const aiChatController = {
         focusedProduct,
         activeVouchers,
         userOrders,
+        userMemberInfo,
+        crossSellAccessories,
       );
 
       let reply = geminiResult?.text || null;
@@ -758,6 +922,8 @@ const aiChatController = {
           activeVouchers,
           userOrders,
           isOrderQuery,
+          userMemberInfo,
+          false,
         );
       }
 
