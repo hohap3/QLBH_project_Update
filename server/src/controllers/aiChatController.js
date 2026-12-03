@@ -510,11 +510,13 @@ async function callGeminiWithGuardrail(
   const apiKey = (process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey) return null;
 
-  // Thử lần lượt các model Gemini ổn định nhất trên Free Tier để đảm bảo độ ổn định cao trên Render
+  // Thử lần lượt các model Gemini mới nhất trên Free Tier (ưu tiên gemini-3.5-flash-lite theo khuyến nghị mới của Google)
   const preferredModel = (process.env.GEMINI_MODEL || "").trim();
   const modelCandidates = [
     preferredModel,
-    "gemini-2.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-2.5-flash-lite",
     "gemini-2.0-flash",
   ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
 
@@ -728,7 +730,9 @@ const aiChatController = {
     return res.status(200).json({
       success: true,
       geminiConfigured: configured,
-      preferredModel: (process.env.GEMINI_MODEL || "gemini-2.5-flash").trim(),
+      preferredModel: (
+        process.env.GEMINI_MODEL || "gemini-3.5-flash-lite"
+      ).trim(),
       lastGeminiCall: lastGeminiStatus,
     });
   },
