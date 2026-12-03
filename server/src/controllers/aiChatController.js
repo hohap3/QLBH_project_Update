@@ -1,5 +1,22 @@
 // controllers/aiChatController.js
+const jwt = require("jsonwebtoken");
 const { poolPromise } = require("../config/database");
+const VoucherModel = require("../models/voucherModel");
+
+function getOptionalUserId(req) {
+  try {
+    const authHeader = req.headers?.authorization || "";
+    const token = authHeader.startsWith("Bearer ")
+      ? authHeader.slice(7).trim()
+      : "";
+    if (!token || !process.env.JWT_SECRET) return null;
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const id = decoded?.id || decoded?.mand || decoded?.maND;
+    return id ? String(id).trim() : null;
+  } catch {
+    return null;
+  }
+}
 
 const STORE_POLICIES = `
 - Tên cửa hàng: HP STORE (Hệ thống bán lẻ sản phẩm công nghệ chính hãng: Điện thoại, Laptop, Tablet, Tai nghe, Đồng hồ thông minh, Phụ kiện).
@@ -8,6 +25,17 @@ const STORE_POLICIES = `
 - Giao hàng: Giao siêu tốc 2h nội thành TP.HCM & Hà Nội, miễn phí giao hàng cho đơn từ 300.000đ.
 - Thanh toán: COD (nhận hàng trả tiền) hoặc Chuyển khoản QR VietQR; hỗ trợ trả góp 0%.
 - Ưu đãi: Hỗ trợ mã giảm giá (Voucher) trực tiếp tại trang thanh toán và tích điểm HP Member.
+`.trim();
+
+const WEBSITE_USAGE_GUIDE = `
+HƯỚNG DẪN SỬ DỤNG WEBSITE HP STORE:
+1. Đăng ký & Đăng nhập: Bấm nút "Đăng nhập / Đăng ký" ở góc trên bên phải. Khi đăng ký, hệ thống gửi mã OTP 6 số về email để xác thực tài khoản (nhớ kiểm tra mục Spam nếu chưa thấy).
+2. Tìm kiếm & Lọc sản phẩm: Gõ tên sản phẩm (không cần dấu) vào ô tìm kiếm trên Header, bấm Enter hoặc "Xem tất cả kết quả" để mở trang lọc theo Danh mục, Khoảng giá và Sắp xếp (Bán chạy / Giá tăng-giảm).
+3. Yêu thích & Giỏ hàng đa thiết bị: Bấm biểu tượng Trái tim (❤️) để lưu sản phẩm yêu thích, bấm "Thêm vào giỏ" để đưa vào giỏ hàng — dữ liệu tự động đồng bộ theo tài khoản trên mọi thiết bị.
+4. Áp mã giảm giá (Voucher) & Đặt hàng: Vào Giỏ hàng → chọn sản phẩm cần mua → bấm "Thanh toán". Tại trang Thanh toán, điền địa chỉ 3 cấp, nhập mã Voucher (hoặc bấm chọn các mã gợi ý như HPWELCOME10, HPSTORE200K), chọn hình thức COD hoặc Chuyển khoản QR (có nút Copy nhanh & Tải mã QR), rồi bấm "Xác nhận đặt hàng".
+5. Theo dõi đơn hàng, Hủy đơn, Xuất hóa đơn & Mua lại: Bấm mục "Đơn hàng" trên Header để xem trạng thái đơn (hệ thống cũng gửi Email tự động ở 4 mốc: Đặt hàng, Đã xác nhận, Đang giao, Hoàn tất/Hủy). Đơn "Chờ xác nhận" có thể tự Hủy; đơn đã giao có thể bấm "Xuất hóa đơn" hoặc bấm "Mua lại" 1-click.
+6. Đánh giá sản phẩm: Mở trang Chi tiết sản phẩm → kéo xuống mục "Đánh giá & Nhận xét" để chấm sao, viết bình luận (khách đã mua sẽ có huy hiệu "Đã mua tại HP STORE", có thể Sửa hoặc Xóa đánh giá của mình).
+7. Cập nhật hồ sơ & Đổi/Quên mật khẩu: Vào "Hồ sơ" (bấm vào tên tài khoản trên Header) để sửa thông tin/địa chỉ hoặc đổi mật khẩu (xác thực 2 lớp bằng OTP email). Nếu quên mật khẩu, bấm "Quên mật khẩu" tại trang Đăng nhập.
 `.trim();
 
 const CATEGORY_DEFS = [
@@ -253,9 +281,60 @@ function buildLocalFallbackReply(
   relaxedPrice = false,
   categoryMatchedAll = [],
   isExclusionQuery = false,
+  focusedProduct = null,
+  activeVouchers = [],
+  userOrders = null,
+  isOrderQuery = false,
 ) {
   const norm = normalizeVi(userMessage);
 
+  // 0. Tra cứu tình trạng đơn hàng của khách đã đăng nhập
+  if (isOrderQuery) {
+    if (userOrders === null) {
+      return "Để mình kiểm tra tình trạng đơn hàng giúp bạn ngay trong khung chat, bạn vui lòng **Đăng nhập** tài khoản HP STORE trước nhé! Sau khi đăng nhập, bạn chỉ cần nhắn *\"Đơn hàng của mình giao tới đâu rồi?\"* là mình báo ngay 😊";
+    }
+    if (userOrders.length === 0) {
+      return "Tài khoản của bạn hiện chưa có đơn hàng nào trên hệ thống HP STORE. Bạn đang cần tìm sản phẩm nào để mình gợi ý cùng mã giảm giá hôm nay nhé?";
+    }
+    const orderLines = userOrders.slice(0, 3).map((o, idx) => {
+      const dateStr = o.ngaydat
+        ? new Date(o.ngaydat).toLocaleDateString("vi-VN")
+        : "";
+      const moneyStr = Number(o.tongtien || 0).toLocaleString("vi-VN") + "đ";
+      return `${idx + 1}. Mã **${o.madonhang}** (${dateStr}) — **${o.trangthai}** · Tổng **${moneyStr}**`;
+    });
+    return `Đây là **${Math.min(userOrders.length, 3)} đơn hàng gần nhất** của bạn tại HP STORE:\n\n${orderLines.join("\n")}\n\nBạn có thể vào mục **Đơn hàng** trên Header để xem chi tiết, xuất hóa đơn hoặc mua lại 1-click nhé!`;
+  }
+
+  // 0.5 Hỏi về mã giảm giá / Voucher đang chạy
+  if (/voucher|ma giam gia|khuyen mai|ma khuyen mai|coupon|uu dai/.test(norm)) {
+    if (activeVouchers.length > 0) {
+      const vLines = activeVouchers.slice(0, 4).map((v) => {
+        const valText =
+          v.loaigiam === "PERCENT"
+            ? `giảm **${v.giatrigiam}%**${v.giamtoida > 0 ? ` (tối đa ${Number(v.giamtoida).toLocaleString("vi-VN")}đ)` : ""}`
+            : `giảm thẳng **${Number(v.giatrigiam).toLocaleString("vi-VN")}đ**`;
+        const minText =
+          v.dontoithieu > 0
+            ? ` cho đơn từ ${Number(v.dontoithieu).toLocaleString("vi-VN")}đ`
+            : "";
+        return `- Mã **${v.mavoucher}**: ${valText}${minText} (còn ${Math.max(0, v.soluongtoida - v.dasudung)} lượt)`;
+      });
+      return `Hiện **HP STORE** đang có các mã Voucher còn hiệu lực:\n\n${vLines.join("\n")}\n\nBạn chỉ cần vào trang **Thanh toán**, bấm chọn nhanh hoặc nhập mã để được giảm giá trực tiếp nhé! 🎟️`;
+    }
+    return "Hiện tại cửa hàng đang cập nhật thêm mã Voucher mới. Bạn vẫn có thể dùng **điểm tích lũy HP Member** để giảm giá khi thanh toán nhé!";
+  }
+
+  // 1. Hướng dẫn sử dụng website
+  if (/huong dan|cach mua|cach dat|dat hang the nao|su dung web|dung web|lam sao mua/.test(norm)) {
+    return "Để đặt hàng trên **HP STORE**, bạn chỉ cần làm theo 4 bước rất nhanh:\n1. Chọn sản phẩm và bấm **Thêm vào giỏ** (hoặc **Mua ngay**).\n2. Vào **Giỏ hàng** → bấm **Thanh toán**.\n3. Nhập địa chỉ nhận hàng, chọn/nhập **Mã giảm giá (Voucher)** (như `HPWELCOME10`, `HPSTORE200K`) và chọn **COD** hoặc **Chuyển khoản QR**.\n4. Bấm **Xác nhận đặt hàng** — hệ thống sẽ gửi email xác nhận và bạn có thể theo dõi tiến độ ở mục **Đơn hàng** nhé! 😊";
+  }
+  if (/huy don|theo doi don|xem don|hoa don|mua lai/.test(norm)) {
+    return "Bạn bấm vào mục **Đơn hàng** trên thanh Header để xem toàn bộ lịch sử mua hàng nhé! Đơn đang ở trạng thái **Chờ xác nhận** có thể bấm **Hủy đơn** ngay; đơn đã hoàn tất có thể bấm **Xuất hóa đơn** hoặc **Mua lại** chỉ với 1 click.";
+  }
+  if (/doi mat khau|quen mat khau|otp|dang ky|tai khoan|ho so/.test(norm)) {
+    return "Bạn bấm vào tên tài khoản ở góc trên bên phải → chọn **Hồ sơ cá nhân** để cập nhật thông tin hoặc **Thay đổi mật khẩu** (có gửi mã OTP 6 số về email để bảo vệ tài khoản). Nếu quên mật khẩu, bạn bấm **Quên mật khẩu** ngay ở trang Đăng nhập nhé!";
+  }
   if (/bao hanh|doi tra/.test(norm)) {
     return "Tất cả sản phẩm tại **HP STORE** đều được bảo hành chính hãng **12 tháng** và hỗ trợ **1 đổi 1 trong 30 ngày** nếu có lỗi từ nhà sản xuất. Bạn yên tâm mua sắm nhé!";
   }
@@ -263,12 +342,30 @@ function buildLocalFallbackReply(
     return "**HP STORE** hỗ trợ **giao hàng siêu tốc 2h** tại TP. Hồ Chí Minh & Hà Nội, miễn phí giao hàng cho đơn từ **300.000đ**. Bạn có thể chọn chi nhánh nhận hàng gần nhất ngay khi thanh toán.";
   }
   if (/thanh toan|tra gop|chuyen khoan|cod|voucher|ma giam gia/.test(norm)) {
-    return "HP STORE hỗ trợ thanh toán **COD**, **Chuyển khoản QR VietQR** và **trả góp 0%**. Khi thanh toán bạn còn có thể áp dụng **mã giảm giá (Voucher)** và đổi điểm HP Member nữa đó!";
+    return "HP STORE hỗ trợ thanh toán **COD**, **Chuyển khoản QR VietQR** và **trả góp 0%**. Tại trang Thanh toán bạn có thể nhập hoặc bấm chọn nhanh **Mã giảm giá (Voucher)** và đổi điểm HP Member!";
+  }
+
+  // 2. Khách băn khoăn sản phẩm có tốt / phù hợp không
+  const isAdviceQuery =
+    /(?:co tot khong|tot khong|co nen mua|nen mua khong|dang mua|phu hop|ban khoan|phan van|review|danh gia|uu nhuoc diem)/.test(
+      norm,
+    );
+  const targetProd = focusedProduct || suggested[0];
+  if (isAdviceQuery && targetProd) {
+    const priceStr = Number(targetProd.giaban || 0).toLocaleString("vi-VN") + "đ";
+    const ratingStr =
+      Number(targetProd.sodanhgia || 0) > 0
+        ? `đạt **${Number(targetProd.diemtrungbinh || 5).toFixed(1)}/5 sao** (${targetProd.sodanhgia} đánh giá)`
+        : "là sản phẩm chính hãng bảo hành 12 tháng";
+    const desc = targetProd.mota
+      ? `\n- **Đặc điểm:** ${String(targetProd.mota).slice(0, 160)}`
+      : "";
+    return `Về **${targetProd.tensp}** (**${priceStr}**), đây là lựa chọn rất đáng cân nhắc vì ${ratingStr}:${desc}\n- **Tình trạng kho:** ${Number(targetProd.soluongton || 0) > 0 ? `Còn ${Math.round(Number(targetProd.soluongton))} sản phẩm` : "Tạm hết hàng"}\n\nNếu bạn chia sẻ thêm nhu cầu chính (học tập, chơi game, chụp ảnh hay ngân sách tối đa), mình sẽ tư vấn sát nhất xem máy này có thực sự hợp với bạn không nhé! 😊`;
   }
 
   const isGreeting = /^(xin chao|chao|hello|hi|alo|shop oi|ad oi)/.test(norm);
   if (isGreeting) {
-    return `Xin chào bạn! Mình là **Trợ lý AI của HP STORE** 😊 Hiện cửa hàng đang có **${allProducts.length} sản phẩm công nghệ chính hãng**. Bạn đang quan tâm đến **Điện thoại, Laptop, Tai nghe hay Phụ kiện** để mình tư vấn chi tiết hơn nhé?`;
+    return `Xin chào bạn! Mình là **Trợ lý AI của HP STORE** 😊 Mình có thể tư vấn chọn máy theo nhu cầu, phân tích xem sản phẩm có hợp với bạn không, hoặc hướng dẫn cách đặt hàng & dùng mã giảm giá. Bạn cần mình hỗ trợ gì nào?`;
   }
 
   // Trả lời thông minh cho câu hỏi "Ngoài X ra shop còn bán gì?"
@@ -327,6 +424,9 @@ async function callGeminiWithGuardrail(
   catalogProducts,
   allCategoryNames,
   queryContext,
+  focusedProduct = null,
+  activeVouchers = [],
+  userOrders = null,
 ) {
   const apiKey = (process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey) return null;
@@ -346,8 +446,52 @@ async function callGeminiWithGuardrail(
     giaBan: Number(p.giaban || 0),
     tonKho: Math.round(Number(p.soluongton || 0)),
     daBan: Number(p.tongdaban || 0),
-    moTa: String(p.mota || "").slice(0, 140),
+    saoTB: Number(p.diemtrungbinh || 0),
+    soDanhGia: Number(p.sodanhgia || 0),
+    moTa: String(p.mota || "").slice(0, 160),
   }));
+
+  const focusedContext = focusedProduct
+    ? `\nSẢN PHẨM KHÁCH ĐANG XEM TRÊN MÀN HÌNH HIỆN TẠI:\n${JSON.stringify({
+        maSP: focusedProduct.masp,
+        tenSP: focusedProduct.tensp,
+        danhMuc: focusedProduct.tendanhmuc,
+        giaBan: Number(focusedProduct.giaban || 0),
+        tonKho: Math.round(Number(focusedProduct.soluongton || 0)),
+        daBan: Number(focusedProduct.tongdaban || 0),
+        saoTB: Number(focusedProduct.diemtrungbinh || 0),
+        soDanhGia: Number(focusedProduct.sodanhgia || 0),
+        moTa: String(focusedProduct.mota || "").slice(0, 300),
+        nhanXetGanDay: focusedProduct.recentReviews || [],
+      })}\nNếu khách hỏi "máy này / sản phẩm này có tốt không, có hợp với mình không" thì hãy phân tích trực tiếp sản phẩm đang xem này!`
+    : "";
+
+  const voucherContext =
+    activeVouchers.length > 0
+      ? `\nMÃ GIẢM GIÁ (VOUCHER) ĐANG HOẠT ĐỘNG TẠI HP STORE:\n${JSON.stringify(
+          activeVouchers.slice(0, 6).map((v) => ({
+            ma: v.mavoucher,
+            ten: v.tenvoucher,
+            loai: v.loaigiam,
+            giaTri: v.giatrigiam,
+            giamToiDa: v.giamtoida,
+            donToiThieu: v.dontoithieu,
+            conLai: Math.max(0, v.soluongtoida - v.dasudung),
+          })),
+        )}\nHãy chủ động nhắc mã Voucher phù hợp nếu khách hỏi về giảm giá hoặc mua đơn đủ điều kiện!`
+      : "";
+
+  const ordersContext =
+    userOrders !== null
+      ? `\nĐƠN HÀNG GẦN NHẤT CỦA KHÁCH ĐANG ĐĂNG NHẬP:\n${JSON.stringify(
+          userOrders.slice(0, 5).map((o) => ({
+            maDon: o.madonhang,
+            ngayDat: o.ngaydat,
+            trangThai: o.trangthai,
+            tongTien: Number(o.tongtien || 0),
+          })),
+        )}\nNếu khách hỏi về tình trạng đơn hàng của họ, hãy báo chính xác mã đơn, trạng thái và tổng tiền từ danh sách này.`
+      : "\nKHÁCH CHƯA ĐĂNG NHẬP: Nếu khách hỏi tra cứu đơn hàng cá nhân, hãy lịch sự hướng dẫn họ Đăng nhập trước để mình kiểm tra ngay trong khung chat.";
 
   const contextHint = queryContext.isExclusionQuery
     ? `LƯU Ý ĐẶC BIỆT: Khách đang hỏi các sản phẩm KHÁC / NGOÀI nhóm [${queryContext.matchedCategoryLabels.join(", ")}]. Hãy giới thiệu rõ các danh mục khác hiện có và KHÔNG liệt kê lại nhóm khách muốn loại trừ.`
@@ -356,24 +500,32 @@ async function callGeminiWithGuardrail(
       : "";
 
   const systemInstruction = `
-Bạn là chuyên viên tư vấn công nghệ thân thiện, am hiểu và nhiệt tình của cửa hàng **HP STORE** (Việt Nam).
+Bạn là chuyên viên tư vấn công nghệ thân thiện, am hiểu và tận tâm của cửa hàng **HP STORE** (Việt Nam).
+
+NHIỆM VỤ CHÍNH:
+1. **Tư vấn chọn sản phẩm & giải tỏa băn khoăn:** Khi khách hỏi *"sản phẩm X có tốt không / có đáng mua không / có hợp với mình không"*, hãy phân tích khách quan theo 3 ý ngắn gọn:
+   - **Điểm nổi bật** (dựa trên mô tả, giá bán, đánh giá sao/nhận xét thật từ khách đã mua nếu có).
+   - **Phù hợp với ai** (nhu cầu học tập, làm việc, chụp ảnh, chơi game, ngân sách...).
+   - **Gợi ý cân nhắc** (nếu cần so với tầm giá hoặc hỏi thêm 1 câu ngắn về nhu cầu để chốt giúp khách).
+2. **Hướng dẫn sử dụng website HP STORE:** Khi khách hỏi cách đăng ký, tìm kiếm, áp mã Voucher, thanh toán QR/COD, hủy đơn, xem hóa đơn, đánh giá hay đổi mật khẩu, hãy hướng dẫn từng bước rõ ràng, ngắn gọn theo mục HƯỚNG DẪN SỬ DỤNG WEBSITE bên dưới.
 
 PHONG CÁCH GIAO TIẾP:
-- Xưng hô tự nhiên ("mình" – "bạn"), giọng điệu gần gũi, dễ hiểu, có thể dùng 1–2 emoji tinh tế.
-- Chủ động tư vấn theo nhu cầu thực tế (học tập, lập trình, chụp ảnh, giải trí, ngân sách...) và kết thúc bằng 1 câu hỏi gợi mở ngắn nếu phù hợp.
-- Trả lời súc tích, rõ ràng (khoảng 70–150 từ), in đậm tên sản phẩm và giá VNĐ.
+- Xưng hô tự nhiên ("mình" – "bạn"), thân thiện, dễ hiểu, có thể dùng 1–2 emoji tinh tế.
+- Trả lời súc tích, có gạch đầu dòng rõ ràng (khoảng 80–180 từ), in đậm tên sản phẩm, nút chức năng và giá VNĐ.
 
 QUY TẮC BẮT BUỘC (GUARDRAIL):
-1. CHỈ tư vấn dựa trên danh sách sản phẩm THẬT trong JSON bên dưới và chính sách cửa hàng. TUYỆT ĐỐI KHÔNG bịa sản phẩm, giá bán hay tồn kho không có trong dữ liệu.
-2. Hiểu đúng ý định loại trừ (VD: "Ngoài laptop ra còn bán gì?" → chỉ giới thiệu các danh mục khác, không nhắc lại laptop) và lọc đúng khoảng giá (VD: "dưới 30 triệu" → chỉ gợi ý máy <= 30.000.000đ; nếu không có thì nói thật và gợi ý mẫu gần tầm giá nhất).
-3. Nếu khách hỏi ngoài phạm vi mua sắm / công nghệ / HP STORE, từ chối lịch sự trong 1 câu và mời khách hỏi về sản phẩm HP STORE.
-${contextHint}
+1. CHỈ tư vấn dựa trên danh sách sản phẩm THẬT trong JSON bên dưới, chính sách cửa hàng và hướng dẫn website. TUYỆT ĐỐI KHÔNG bịa sản phẩm, giá bán, tồn kho hoặc tính năng website không tồn tại.
+2. Hiểu đúng ý định loại trừ (VD: "Ngoài laptop ra còn bán gì?") và lọc đúng khoảng giá (VD: "dưới 30 triệu").
+3. Nếu khách hỏi nội dung hoàn toàn ngoài phạm vi mua sắm / công nghệ / HP STORE, từ chối lịch sự trong 1 câu và mời khách hỏi về sản phẩm hoặc cách dùng website HP STORE.
+${contextHint}${focusedContext}${voucherContext}${ordersContext}
 
 TẤT CẢ DANH MỤC HIỆN CÓ TẠI HP STORE:
 ${allCategoryNames.join(", ")}
 
 CHÍNH SÁCH CỬA HÀNG:
 ${STORE_POLICIES}
+
+${WEBSITE_USAGE_GUIDE}
 
 DANH SÁCH SẢN PHẨM THẬT TRONG KHO (JSON):
 ${JSON.stringify(compactCatalog)}
@@ -454,6 +606,9 @@ const aiChatController = {
     try {
       const message = String(req.body?.message || "").trim();
       const history = Array.isArray(req.body?.history) ? req.body.history : [];
+      const currentProductId = req.body?.currentProductId
+        ? String(req.body.currentProductId).trim()
+        : null;
 
       if (!message) {
         return res.status(400).json({
@@ -470,22 +625,95 @@ const aiChatController = {
       }
 
       const pool = await poolPromise;
-      const catalogRes = await pool.query(`
-        SELECT sp.masp, sp.tensp, sp.giaban, sp.hinhanh, sp.mota, sp.madanhmuc,
-               dm.tendanhmuc,
-               COALESCE((SELECT SUM(soluongton) FROM tonkho WHERE masp = sp.masp), 0)::int AS soluongton,
-               COALESCE((SELECT SUM(soluong) FROM chitiet_donhang WHERE masp = sp.masp), 0)::int AS tongdaban
-        FROM sanpham sp
-        LEFT JOIN danhmuc dm ON sp.madanhmuc = dm.madanhmuc
-        ORDER BY tongdaban DESC, sp.masp DESC
-        LIMIT 60
-      `);
+      let catalogRes;
+      try {
+        catalogRes = await pool.query(`
+          SELECT sp.masp, sp.tensp, sp.giaban, sp.hinhanh, sp.mota, sp.madanhmuc,
+                 dm.tendanhmuc,
+                 COALESCE((SELECT SUM(soluongton) FROM tonkho WHERE masp = sp.masp), 0)::int AS soluongton,
+                 COALESCE((SELECT SUM(soluong) FROM chitiet_donhang WHERE masp = sp.masp), 0)::int AS tongdaban,
+                 COALESCE((SELECT ROUND(AVG(sosao)::numeric, 1) FROM danhgia_sanpham WHERE masp = sp.masp), 0) AS diemtrungbinh,
+                 COALESCE((SELECT COUNT(*)::int FROM danhgia_sanpham WHERE masp = sp.masp), 0) AS sodanhgia
+          FROM sanpham sp
+          LEFT JOIN danhmuc dm ON sp.madanhmuc = dm.madanhmuc
+          ORDER BY tongdaban DESC, sp.masp DESC
+          LIMIT 60
+        `);
+      } catch {
+        catalogRes = await pool.query(`
+          SELECT sp.masp, sp.tensp, sp.giaban, sp.hinhanh, sp.mota, sp.madanhmuc,
+                 dm.tendanhmuc,
+                 COALESCE((SELECT SUM(soluongton) FROM tonkho WHERE masp = sp.masp), 0)::int AS soluongton,
+                 COALESCE((SELECT SUM(soluong) FROM chitiet_donhang WHERE masp = sp.masp), 0)::int AS tongdaban
+          FROM sanpham sp
+          LEFT JOIN danhmuc dm ON sp.madanhmuc = dm.madanhmuc
+          ORDER BY tongdaban DESC, sp.masp DESC
+          LIMIT 60
+        `);
+      }
       const allProducts = catalogRes.rows || [];
       const allCategoryNames = [
         ...new Set(
           allProducts.map((p) => p.tendanhmuc || p.madanhmuc).filter(Boolean),
         ),
       ];
+
+      // Nếu khách đang ở trang Chi tiết sản phẩm -> nạp thêm nhận xét thực tế để tư vấn sâu hơn
+      let focusedProduct = null;
+      if (currentProductId) {
+        focusedProduct =
+          allProducts.find(
+            (p) => String(p.masp).toLowerCase() === currentProductId.toLowerCase(),
+          ) || null;
+        if (focusedProduct) {
+          try {
+            const rvRes = await pool.query(
+              `SELECT sosao, noidung FROM danhgia_sanpham WHERE masp = $1 ORDER BY ngaytao DESC LIMIT 3`,
+              [focusedProduct.masp],
+            );
+            focusedProduct = {
+              ...focusedProduct,
+              recentReviews: (rvRes.rows || []).map(
+                (r) => `${r.sosao}★: ${String(r.noidung || "").slice(0, 100)}`,
+              ),
+            };
+          } catch {
+            // Bỏ qua nếu chưa có bảng đánh giá
+          }
+        }
+      }
+
+      // Đọc các mã Voucher đang hoạt động để AI chủ động tư vấn giảm giá
+      let activeVouchers = [];
+      try {
+        activeVouchers = await VoucherModel.getPublicActive();
+      } catch {
+        activeVouchers = [];
+      }
+
+      // Kiểm tra nếu khách hỏi về tình trạng đơn hàng cá nhân -> đọc theo JWT token (nếu đã đăng nhập)
+      const norm = normalizeVi(message);
+      const isOrderQuery =
+        /(?:don hang cua|tinh trang don|don giao toi dau|don gan nhat|kiem tra don|tra cuu don|don cua minh|don cua toi|\bdh\d{4,}\b)/.test(
+          norm,
+        );
+      let userOrders = null;
+      const loggedInUserId = getOptionalUserId(req);
+      if (loggedInUserId) {
+        try {
+          const ordRes = await pool.query(
+            `SELECT madonhang, ngaydat, trangthai, tongtien
+             FROM donhang
+             WHERE manguoidung = $1
+             ORDER BY ngaydat DESC
+             LIMIT 5`,
+            [loggedInUserId],
+          );
+          userOrders = ordRes.rows || [];
+        } catch {
+          userOrders = [];
+        }
+      }
 
       const selection = selectRelevantProducts(allProducts, message);
       const {
@@ -497,10 +725,6 @@ const aiChatController = {
         priceIntent,
       } = selection;
 
-      // Ngữ cảnh sản phẩm gửi cho Gemini:
-      // - Nếu hỏi loại trừ ("ngoài laptop ra") -> gửi toàn bộ các nhóm còn lại
-      // - Nếu hỏi riêng 1 nhóm ("laptop dưới 30tr") -> chỉ gửi đúng nhóm đó
-      // - Nếu hỏi chung -> gửi toàn bộ danh mục
       const catalogForGemini =
         isExclusionQuery || matchedCategoryLabels.length > 0
           ? categoryMatchedAll
@@ -512,6 +736,9 @@ const aiChatController = {
         catalogForGemini,
         allCategoryNames,
         selection,
+        focusedProduct,
+        activeVouchers,
+        userOrders,
       );
 
       let reply = geminiResult?.text || null;
@@ -527,12 +754,19 @@ const aiChatController = {
           relaxedPrice,
           categoryMatchedAll,
           isExclusionQuery,
+          focusedProduct,
+          activeVouchers,
+          userOrders,
+          isOrderQuery,
         );
       }
 
-      const norm = normalizeVi(message);
-      const isPurePolicyOrGreeting =
+      const isGuideOrPolicyOrGreeting =
+        isOrderQuery ||
         /^(xin chao|chao|hello|hi|alo|cam on|thank)/.test(norm) ||
+        /(?:huong dan|cach mua|cach dat|su dung web|dung web|huy don|theo doi don|xem don|hoa don|doi mat khau|quen mat khau|otp|dang ky|tai khoan|ho so|voucher|ma giam gia|khuyen mai)/.test(
+          norm,
+        ) ||
         (/bao hanh|giao hang|van chuyen|thanh toan|tra gop/.test(norm) &&
           !/iphone|samsung|laptop|macbook|tai nghe|dong ho|tablet|trieu|ngoai|con ban/.test(norm));
 
@@ -540,7 +774,7 @@ const aiChatController = {
         success: true,
         reply,
         source,
-        products: isPurePolicyOrGreeting
+        products: isGuideOrPolicyOrGreeting
           ? []
           : suggested.map((p) => ({
               masp: p.masp,

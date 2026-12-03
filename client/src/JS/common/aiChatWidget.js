@@ -1,7 +1,9 @@
 import axios from "axios";
+import { getActiveCartKey, syncAddCartItem } from "./cartSync";
 
 const WIDGET_ID = "hp-ai-chat-widget";
 const STYLE_ID = "hp-ai-chat-style";
+const SESSION_KEY = "hpstore_ai_chat_history_v1";
 
 function getApiBase() {
   return (
@@ -28,6 +30,7 @@ function formatBotText(raw) {
   return safe
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/\*(.+?)\*/g, "<em>$1</em>")
+    .replace(/`(.+?)`/g, '<code class="px-1 rounded bg-light text-primary">$1</code>')
     .replace(/\n/g, "<br>");
 }
 
@@ -37,6 +40,71 @@ function resolveImg(hinhanh) {
   }
   if (/^https?:\/\//i.test(hinhanh)) return hinhanh;
   return `${getApiBase().replace("/api", "")}/uploads/products/${hinhanh}`;
+}
+
+function loadSavedMessages() {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.slice(-20) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveMessages(list) {
+  try {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(list.slice(-20)));
+  } catch {
+    // Bỏ qua nếu sessionStorage đầy
+  }
+}
+
+async function quickAddProductFromChat(prod) {
+  const maSP = String(prod.masp || "").trim();
+  if (!maSP) return false;
+
+  const synced = await syncAddCartItem(maSP, 1);
+  if (!synced) {
+    const cartKey = getActiveCartKey();
+    let cart = [];
+    try {
+      cart = JSON.parse(localStorage.getItem(cartKey) || "[]");
+    } catch {
+      cart = [];
+    }
+    const existing = cart.find((c) => String(c.MaSP || c.masp) === maSP);
+    if (existing) {
+      existing.SoLuong = (parseInt(existing.SoLuong || existing.soluong, 10) || 0) + 1;
+    } else {
+      cart.push({
+        MaSP: maSP,
+        TenSP: prod.tensp || "Sản phẩm",
+        GiaBan: Number(prod.giaban || 0),
+        HinhAnh: prod.hinhanh || "",
+        SoLuong: 1,
+        SoLuongTon: Number(prod.soluongton || 99),
+      });
+    }
+    localStorage.setItem(cartKey, JSON.stringify(cart));
+    const total = cart.reduce(
+      (sum, item) => sum + (parseInt(item.SoLuong || item.soluong, 10) || 0),
+      0,
+    );
+    const badge = document.getElementById("cart-count");
+    if (badge) {
+      badge.innerText = total;
+      badge.classList.remove("hp-badge-pop");
+      void badge.offsetWidth;
+      badge.classList.add("hp-badge-pop");
+    }
+    const mBadge = document.getElementById("mobile-cart-count");
+    if (mBadge) {
+      mBadge.innerText = total;
+      mBadge.style.display = total > 0 ? "flex" : "none";
+    }
+  }
+  return true;
 }
 
 function injectStyles() {
@@ -78,9 +146,9 @@ function injectStyles() {
       position: fixed;
       right: 22px;
       bottom: 84px;
-      width: 380px;
+      width: 390px;
       max-width: calc(100vw - 24px);
-      height: 530px;
+      height: 540px;
       max-height: calc(100vh - 120px);
       background: #ffffff;
       border-radius: 18px;
@@ -103,7 +171,7 @@ function injectStyles() {
     .hp-ai-header {
       background: linear-gradient(135deg, #0f172a 0%, #1e293b 65%, #1d4ed8 100%);
       color: #ffffff;
-      padding: 14px 16px;
+      padding: 13px 15px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -118,7 +186,7 @@ function injectStyles() {
       gap: 10px;
     }
     .hp-ai-bubble {
-      max-width: 86%;
+      max-width: 88%;
       padding: 10px 13px;
       border-radius: 14px;
       font-size: 13.2px;
@@ -144,30 +212,57 @@ function injectStyles() {
       gap: 8px;
       margin-top: 8px;
     }
-    .hp-ai-prod-card {
+    .hp-ai-prod-row {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       padding: 8px;
       border-radius: 11px;
       background: #f8fafc;
       border: 1px solid #e2e8f0;
-      text-decoration: none;
-      color: inherit;
       transition: border-color 0.16s ease, background-color 0.16s ease;
     }
-    .hp-ai-prod-card:hover {
+    .hp-ai-prod-row:hover {
       border-color: #2563eb;
       background: #eff6ff;
     }
-    .hp-ai-prod-card img {
-      width: 48px;
-      height: 48px;
+    .hp-ai-prod-link {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      flex: 1;
+      min-width: 0;
+      text-decoration: none;
+      color: inherit;
+    }
+    .hp-ai-prod-link img {
+      width: 46px;
+      height: 46px;
       object-fit: contain;
       border-radius: 8px;
       background: #ffffff;
       border: 1px solid #e2e8f0;
       flex-shrink: 0;
+    }
+    .hp-ai-add-cart-btn {
+      flex-shrink: 0;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 9px;
+      border: 1px solid #2563eb;
+      background: #eff6ff;
+      color: #2563eb;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .hp-ai-add-cart-btn:hover:not(:disabled) {
+      background: #2563eb;
+      color: #ffffff;
+    }
+    .hp-ai-add-cart-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
     }
     .hp-ai-quick-chips {
       padding: 8px 12px;
@@ -269,13 +364,22 @@ export function initAiChatWidget() {
     return;
   }
 
-  // Không hiện widget tư vấn khách hàng trên các trang quản trị
   const path = window.location.pathname || "";
   if (/dashboard|employeeManager/i.test(path)) return;
 
   const mount = () => {
     if (document.getElementById(WIDGET_ID)) return;
     injectStyles();
+
+    const currentProductId = /product-detail/i.test(
+      window.location.pathname || "",
+    )
+      ? new URLSearchParams(window.location.search).get("id")
+      : null;
+
+    const contextualChipHtml = currentProductId
+      ? `<button type="button" class="hp-ai-chip" data-q="Sản phẩm này có tốt không? Phù hợp với nhu cầu nào?">⭐ Máy này có tốt không?</button>`
+      : "";
 
     const wrapper = document.createElement("div");
     wrapper.id = WIDGET_ID;
@@ -294,26 +398,27 @@ export function initAiChatWidget() {
             </div>
             <div class="lh-sm">
               <div class="fw-bold" style="font-size:14px;">Trợ lý AI HP STORE</div>
-              <div style="font-size:11px;color:#cbd5e1;">Tư vấn theo kho hàng thực tế 24/7</div>
+              <div style="font-size:11px;color:#cbd5e1;">Tư vấn · Voucher · Tra cứu đơn 24/7</div>
             </div>
           </div>
-          <button type="button" id="hpAiCloseBtn" class="btn btn-sm text-white p-1" aria-label="Đóng khung chat">
-            <i class="fa-solid fa-xmark fs-5"></i>
-          </button>
-        </div>
-
-        <div class="hp-ai-messages" id="hpAiMessages">
-          <div class="hp-ai-bubble bot">
-            Xin chào! Mình là <strong>Trợ lý AI của HP STORE</strong> 👋<br>
-            Mình có thể gợi ý sản phẩm theo tầm giá, kiểm tra tồn kho hoặc giải đáp bảo hành &amp; giao hàng. Bạn đang tìm máy gì?
+          <div class="d-flex align-items-center gap-1">
+            <button type="button" id="hpAiClearBtn" class="btn btn-sm text-white-50 p-1" title="Làm mới cuộc trò chuyện" aria-label="Xóa lịch sử chat">
+              <i class="fa-solid fa-rotate-right"></i>
+            </button>
+            <button type="button" id="hpAiCloseBtn" class="btn btn-sm text-white p-1" aria-label="Đóng khung chat">
+              <i class="fa-solid fa-xmark fs-5"></i>
+            </button>
           </div>
         </div>
 
+        <div class="hp-ai-messages" id="hpAiMessages"></div>
+
         <div class="hp-ai-quick-chips" id="hpAiQuickChips">
+          ${contextualChipHtml}
+          <button type="button" class="hp-ai-chip" data-q="Hiện shop có mã giảm giá Voucher nào không?">🎟️ Mã giảm giá</button>
+          <button type="button" class="hp-ai-chip" data-q="Đơn hàng gần nhất của mình giao tới đâu rồi?">📦 Đơn của tôi</button>
+          <button type="button" class="hp-ai-chip" data-q="Hướng dẫn mình cách đặt hàng và dùng mã giảm giá">📖 Cách đặt hàng</button>
           <button type="button" class="hp-ai-chip" data-q="Tư vấn laptop dưới 25 triệu">💻 Laptop &lt; 25tr</button>
-          <button type="button" class="hp-ai-chip" data-q="Điện thoại bán chạy nhất hiện tại">📱 ĐT bán chạy</button>
-          <button type="button" class="hp-ai-chip" data-q="Tai nghe hoặc phụ kiện giá tốt">🎧 Phụ kiện hot</button>
-          <button type="button" class="hp-ai-chip" data-q="Chính sách bảo hành và giao hàng của HP STORE">🛡️ Bảo hành &amp; Ship</button>
         </div>
 
         <form class="hp-ai-footer" id="hpAiForm">
@@ -321,7 +426,7 @@ export function initAiChatWidget() {
             type="text"
             class="hp-ai-input"
             id="hpAiInput"
-            placeholder="Hỏi về sản phẩm, tầm giá..."
+            placeholder="Hỏi sản phẩm, Voucher, đơn hàng..."
             maxlength="400"
             autocomplete="off"
           />
@@ -336,23 +441,34 @@ export function initAiChatWidget() {
     const fab = document.getElementById("hpAiFabBtn");
     const panel = document.getElementById("hpAiPanel");
     const closeBtn = document.getElementById("hpAiCloseBtn");
-
-    // Tự động đẩy nút AI lên trên nếu trang có nút Hotline nổi ở góc phải dưới
-    if (document.querySelector(".hp-floating-hotline")) {
-      fab.classList.add("has-hotline");
-      panel.classList.add("has-hotline");
-    }
+    const clearBtn = document.getElementById("hpAiClearBtn");
     const form = document.getElementById("hpAiForm");
     const input = document.getElementById("hpAiInput");
     const sendBtn = document.getElementById("hpAiSendBtn");
     const msgBox = document.getElementById("hpAiMessages");
     const quickChips = document.getElementById("hpAiQuickChips");
 
-    const history = [];
+    if (document.querySelector(".hp-floating-hotline")) {
+      fab.classList.add("has-hotline");
+      panel.classList.add("has-hotline");
+    }
+
+    const WELCOME_HTML =
+      "Xin chào! Mình là <strong>Trợ lý AI của HP STORE</strong> 👋<br>Mình có thể tư vấn chọn máy, gợi ý mã Voucher đang chạy, tra cứu đơn hàng của bạn hoặc hướng dẫn đặt hàng nhanh!";
+
+    let savedMessages = loadSavedMessages();
+    const productCache = new Map();
     let isBusy = false;
 
     const scrollBottom = () => {
       msgBox.scrollTop = msgBox.scrollHeight;
+    };
+
+    const renderWelcome = () => {
+      const div = document.createElement("div");
+      div.className = "hp-ai-bubble bot";
+      div.innerHTML = WELCOME_HTML;
+      msgBox.appendChild(div);
     };
 
     const appendUserBubble = (text) => {
@@ -371,6 +487,7 @@ export function initAiChatWidget() {
         Array.isArray(products) && products.length > 0
           ? `<div class="hp-ai-prod-list">${products
               .map((p) => {
+                productCache.set(String(p.masp), p);
                 const price = Number(p.giaban || 0).toLocaleString("vi-VN");
                 const stock = Math.round(Number(p.soluongton || 0));
                 const stockBadge =
@@ -378,16 +495,27 @@ export function initAiChatWidget() {
                     ? `<span class="text-success fw-semibold" style="font-size:11px;">Còn ${stock} SP</span>`
                     : `<span class="text-danger fw-semibold" style="font-size:11px;">Hết hàng</span>`;
                 return `
-                  <a class="hp-ai-prod-card" href="/src/pages/product-detail.html?id=${encodeURIComponent(p.masp)}">
-                    <img src="${resolveImg(p.hinhanh)}" alt="${escapeHtml(p.tensp)}" onerror="this.src='/img/default.jpg'" />
-                    <div class="flex-grow-1 overflow-hidden">
-                      <div class="fw-bold text-dark text-truncate" style="font-size:12.5px;">${escapeHtml(p.tensp)}</div>
-                      <div class="d-flex align-items-center justify-content-between mt-1">
-                        <span class="fw-bold text-primary" style="font-size:12.5px;">${price}đ</span>
-                        ${stockBadge}
+                  <div class="hp-ai-prod-row">
+                    <a class="hp-ai-prod-link" href="/src/pages/product-detail.html?id=${encodeURIComponent(p.masp)}">
+                      <img src="${resolveImg(p.hinhanh)}" alt="${escapeHtml(p.tensp)}" onerror="this.src='/img/default.jpg'" />
+                      <div class="flex-grow-1 overflow-hidden">
+                        <div class="fw-bold text-dark text-truncate" style="font-size:12.2px;">${escapeHtml(p.tensp)}</div>
+                        <div class="d-flex align-items-center gap-2 mt-1">
+                          <span class="fw-bold text-primary" style="font-size:12px;">${price}đ</span>
+                          ${stockBadge}
+                        </div>
                       </div>
-                    </div>
-                  </a>`;
+                    </a>
+                    <button
+                      type="button"
+                      class="hp-ai-add-cart-btn"
+                      data-add-cart-id="${escapeHtml(p.masp)}"
+                      ${stock <= 0 ? "disabled" : ""}
+                      title="Thêm nhanh vào giỏ hàng"
+                    >
+                      <i class="fa-solid fa-cart-plus"></i>
+                    </button>
+                  </div>`;
               })
               .join("")}</div>`
           : "";
@@ -396,6 +524,46 @@ export function initAiChatWidget() {
       msgBox.appendChild(div);
       scrollBottom();
     };
+
+    // Khôi phục lịch sử chat theo phiên khi chuyển trang
+    renderWelcome();
+    savedMessages.forEach((m) => {
+      if (m.role === "user") {
+        appendUserBubble(m.text);
+      } else {
+        appendBotBubble(m.text, m.products || []);
+      }
+    });
+
+    // Event delegation cho nút "+ Giỏ hàng" ngay trên thẻ sản phẩm trong khung chat
+    msgBox.addEventListener("click", async (e) => {
+      const btn = e.target.closest(".hp-ai-add-cart-btn[data-add-cart-id]");
+      if (!btn || btn.disabled) return;
+      const maSP = btn.getAttribute("data-add-cart-id");
+      const prod = productCache.get(String(maSP));
+      if (!prod) return;
+
+      btn.disabled = true;
+      const origHtml = btn.innerHTML;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+      try {
+        await quickAddProductFromChat(prod);
+        btn.innerHTML = '<i class="fa-solid fa-check"></i>';
+        btn.style.background = "#16a34a";
+        btn.style.borderColor = "#16a34a";
+        btn.style.color = "#ffffff";
+        setTimeout(() => {
+          btn.innerHTML = origHtml;
+          btn.style.background = "";
+          btn.style.borderColor = "";
+          btn.style.color = "";
+          btn.disabled = false;
+        }, 1400);
+      } catch {
+        btn.innerHTML = origHtml;
+        btn.disabled = false;
+      }
+    });
 
     const sendMessage = async (text) => {
       const clean = String(text || "").trim();
@@ -408,14 +576,22 @@ export function initAiChatWidget() {
 
       const typingEl = document.createElement("div");
       typingEl.className = "hp-ai-bubble bot text-muted";
-      typingEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin me-1 text-primary"></i> Đang kiểm tra kho HP STORE...`;
+      typingEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin me-1 text-primary"></i> Đang kiểm tra dữ liệu HP STORE...`;
       msgBox.appendChild(typingEl);
       scrollBottom();
+
+      const historyPayload = savedMessages
+        .slice(-6)
+        .map((m) => ({ role: m.role === "user" ? "user" : "model", text: m.text }));
 
       try {
         const res = await axios.post(
           `${getApiBase()}/ai/chat`,
-          { message: clean, history: history.slice(-6) },
+          {
+            message: clean,
+            history: historyPayload,
+            currentProductId,
+          },
           { timeout: 18000 },
         );
         typingEl.remove();
@@ -425,8 +601,10 @@ export function initAiChatWidget() {
         const products = res.data?.products || [];
         appendBotBubble(reply, products);
 
-        history.push({ role: "user", text: clean });
-        history.push({ role: "model", text: reply });
+        savedMessages.push({ role: "user", text: clean });
+        savedMessages.push({ role: "model", text: reply, products });
+        savedMessages = savedMessages.slice(-20);
+        saveMessages(savedMessages);
       } catch (err) {
         typingEl.remove();
         const errMsg =
@@ -443,12 +621,20 @@ export function initAiChatWidget() {
     fab.addEventListener("click", () => {
       panel.classList.toggle("open");
       if (panel.classList.contains("open")) {
+        scrollBottom();
         setTimeout(() => input.focus(), 180);
       }
     });
 
     closeBtn.addEventListener("click", () => {
       panel.classList.remove("open");
+    });
+
+    clearBtn.addEventListener("click", () => {
+      savedMessages = [];
+      sessionStorage.removeItem(SESSION_KEY);
+      msgBox.innerHTML = "";
+      renderWelcome();
     });
 
     quickChips.addEventListener("click", (e) => {
