@@ -268,173 +268,173 @@ document.addEventListener("DOMContentLoaded", async () => {
     const btnBuyNow = document.getElementById("btn-buy-now");
     const quantityInput = document.getElementById("quantity-input");
 
-    // Cập nhật tình trạng kho tổng & kho chi nhánh (Visual Status Indicators với Pulse animation)
-    const branchStockList = document.getElementById("branchStockList");
-    if (sp.soluongton > 5) {
-      statusElement.className = "status-indicator-badge in-stock";
-      statusElement.innerHTML = `
-        <span class="pulse-dot-wrapper">
-          <span class="pulse-ring"></span>
-          <span class="pulse-dot"></span>
-        </span>
-        <span>Còn hàng tại các Chi nhánh (${sp.soluongton} SP)</span>
-      `;
-    } else if (sp.soluongton > 0) {
-      statusElement.className = "status-indicator-badge low-stock";
-      statusElement.innerHTML = `
-        <span class="pulse-dot-wrapper warning">
-          <span class="pulse-ring"></span>
-          <span class="pulse-dot"></span>
-        </span>
-        <span>Sắp về hàng (Còn ${sp.soluongton} SP cuối)</span>
-      `;
-    } else {
-      statusElement.className = "status-indicator-badge out-of-stock";
-      statusElement.innerHTML = `
-        <span class="pulse-dot-wrapper danger">
-          <span class="pulse-dot"></span>
-        </span>
-        <span>Tạm hết hàng</span>
-      `;
+    // Cập nhật tình trạng kho theo chi nhánh đang chọn trên Header (realtime khi đổi chi nhánh)
+    const updateBranchAwareStockUI = () => {
+      const selectedMakho =
+        localStorage.getItem("hpstore_selected_makho") || "KHO_CN1";
+      const branchNames = {
+        KHO_CN1: "TP. Hồ Chí Minh",
+        KHO_CN2: "Hà Nội",
+        KHO_TONG: "Kho Tổng Trung Tâm",
+      };
+      const selectedName = branchNames[selectedMakho] || "TP. Hồ Chí Minh";
 
-      if (btnAddToCart) {
-        btnAddToCart.disabled = true;
-        btnAddToCart.classList.add("disabled");
-      }
-      if (btnBuyNow) {
-        btnBuyNow.disabled = true;
-        btnBuyNow.classList.add("disabled");
-        btnBuyNow.innerHTML = `<span class="fw-bold fs-6">HẾT HÀNG</span>`;
-      }
-      if (quantityInput) {
-        quantityInput.value = 0;
-        quantityInput.disabled = true;
-      }
-      const btnStickyCart = document.getElementById("btnStickyCart");
-      const btnStickyBuy = document.getElementById("btnStickyBuy");
-      if (btnStickyCart) {
-        btnStickyCart.disabled = true;
-        btnStickyCart.classList.add("disabled");
-      }
-      if (btnStickyBuy) {
-        btnStickyBuy.disabled = true;
-        btnStickyBuy.classList.add("disabled");
-        btnStickyBuy.innerText = "HẾT HÀNG";
-      }
-    }
+      const bs = sp.branchStock || null;
+      const totalStock = Math.max(0, Math.round(Number(sp.soluongton) || 0));
+      const hcmQty = bs ? Math.max(0, Number(bs.KHO_CN1 || 0)) : totalStock;
+      const hnQty = bs ? Math.max(0, Number(bs.KHO_CN2 || 0)) : totalStock;
+      const tongQty = bs ? Math.max(0, Number(bs.KHO_TONG || 0)) : totalStock;
 
-    if (branchStockList) {
-      const stock = sp.soluongton || 0;
-      let hcmHTML = "";
-      let hnHTML = "";
-      let tongHTML = "";
+      const selectedQty = bs
+        ? Math.max(0, Number(bs[selectedMakho] || 0))
+        : totalStock;
 
-      if (stock > 5) {
-        hcmHTML = `
-          <div class="branch-stock-item">
-            <div>
-              <div class="fw-bold text-dark d-flex align-items-center gap-2">
-                <span class="pulse-dot-wrapper"><span class="pulse-ring"></span><span class="pulse-dot"></span></span>
-                <span>Chi nhánh 1: TP. Hồ Chí Minh</span>
-              </div>
-              <div class="branch-stock-meta ps-3">120 Nguyễn Thái Học, Q.1 • <b>Giao siêu tốc 2h</b></div>
-            </div>
-            <span class="badge bg-success-subtle text-success fw-bold rounded-pill px-3 py-1">Còn hàng</span>
-          </div>`;
-        hnHTML = `
-          <div class="branch-stock-item">
-            <div>
-              <div class="fw-bold text-dark d-flex align-items-center gap-2">
-                <span class="pulse-dot-wrapper"><span class="pulse-ring"></span><span class="pulse-dot"></span></span>
-                <span>Chi nhánh 2: Hà Nội</span>
-              </div>
-              <div class="branch-stock-meta ps-3">250 Cầu Giấy, Q. Cầu Giấy • <b>Giao siêu tốc 2h</b></div>
-            </div>
-            <span class="badge bg-success-subtle text-success fw-bold rounded-pill px-3 py-1">Còn hàng</span>
-          </div>`;
-        tongHTML = `
-          <div class="branch-stock-item">
-            <div>
-              <div class="fw-bold text-dark d-flex align-items-center gap-2">
-                <span class="pulse-dot-wrapper"><span class="pulse-ring"></span><span class="pulse-dot"></span></span>
-                <span>Kho Tổng Trung Tâm</span>
-              </div>
-              <div class="branch-stock-meta ps-3">Tổng kho điều phối toàn quốc • Sẵn hàng chuyển kho</div>
-            </div>
-            <span class="badge bg-success-subtle text-success fw-bold rounded-pill px-3 py-1">Còn hàng (${stock} SP)</span>
-          </div>`;
-      } else if (stock > 0) {
-        hcmHTML = `
-          <div class="branch-stock-item">
-            <div>
-              <div class="fw-bold text-dark d-flex align-items-center gap-2">
-                <span class="pulse-dot-wrapper"><span class="pulse-ring"></span><span class="pulse-dot"></span></span>
-                <span>Chi nhánh 1: TP. Hồ Chí Minh</span>
-              </div>
-              <div class="branch-stock-meta ps-3">120 Nguyễn Thái Học, Q.1</div>
-            </div>
-            <span class="badge bg-success-subtle text-success fw-bold rounded-pill px-3 py-1">Còn ${stock} SP</span>
-          </div>`;
-        hnHTML = `
-          <div class="branch-stock-item">
-            <div>
-              <div class="fw-bold text-dark d-flex align-items-center gap-2">
-                <span class="pulse-dot-wrapper warning"><span class="pulse-ring"></span><span class="pulse-dot"></span></span>
-                <span>Chi nhánh 2: Hà Nội</span>
-              </div>
-              <div class="branch-stock-meta ps-3">250 Cầu Giấy, Q. Cầu Giấy • Dự kiến về hàng 1-2 ngày</div>
-            </div>
-            <span class="badge bg-warning-subtle text-warning fw-bold rounded-pill px-3 py-1">Sắp về hàng</span>
-          </div>`;
-        tongHTML = `
-          <div class="branch-stock-item">
-            <div>
-              <div class="fw-bold text-dark d-flex align-items-center gap-2">
-                <span class="pulse-dot-wrapper"><span class="pulse-ring"></span><span class="pulse-dot"></span></span>
-                <span>Kho Tổng Trung Tâm</span>
-              </div>
-              <div class="branch-stock-meta ps-3">Trung tâm điều phối toàn quốc</div>
-            </div>
-            <span class="badge bg-success-subtle text-success fw-bold rounded-pill px-3 py-1">Còn hàng</span>
-          </div>`;
-      } else {
-        hcmHTML = `
-          <div class="branch-stock-item">
-            <div>
-              <div class="fw-bold text-muted d-flex align-items-center gap-2">
-                <span class="pulse-dot-wrapper danger"><span class="pulse-dot"></span></span>
-                <span>Chi nhánh 1: TP. Hồ Chí Minh</span>
-              </div>
-              <div class="branch-stock-meta ps-3">120 Nguyễn Thái Học, Q.1 • Nhận thông báo khi có hàng</div>
-            </div>
-            <span class="badge bg-danger-subtle text-danger fw-bold rounded-pill px-3 py-1">Tạm hết hàng</span>
-          </div>`;
-        hnHTML = `
-          <div class="branch-stock-item">
-            <div>
-              <div class="fw-bold text-muted d-flex align-items-center gap-2">
-                <span class="pulse-dot-wrapper danger"><span class="pulse-dot"></span></span>
-                <span>Chi nhánh 2: Hà Nội</span>
-              </div>
-              <div class="branch-stock-meta ps-3">250 Cầu Giấy, Q. Cầu Giấy • Nhận thông báo khi có hàng</div>
-            </div>
-            <span class="badge bg-danger-subtle text-danger fw-bold rounded-pill px-3 py-1">Tạm hết hàng</span>
-          </div>`;
-        tongHTML = `
-          <div class="branch-stock-item">
-            <div>
-              <div class="fw-bold text-muted d-flex align-items-center gap-2">
-                <span class="pulse-dot-wrapper danger"><span class="pulse-dot"></span></span>
-                <span>Kho Tổng Trung Tâm</span>
-              </div>
-              <div class="branch-stock-meta ps-3">Vui lòng liên hệ hotline 1800.6868 để đặt trước</div>
-            </div>
-            <span class="badge bg-secondary-subtle text-secondary fw-bold rounded-pill px-3 py-1">Hết hàng</span>
-          </div>`;
+      const stockEl = document.getElementById("product-detail-stock");
+      if (stockEl) {
+        stockEl.innerText = bs
+          ? `${selectedQty.toLocaleString("vi-VN")} (tại ${selectedName} · Tổng ${totalStock.toLocaleString("vi-VN")})`
+          : totalStock.toLocaleString("vi-VN");
       }
 
-      branchStockList.innerHTML = hcmHTML + hnHTML + tongHTML;
-    }
+      if (statusElement) {
+        if (totalStock <= 0) {
+          statusElement.className = "status-indicator-badge out-of-stock";
+          statusElement.innerHTML = `
+            <span class="pulse-dot-wrapper danger">
+              <span class="pulse-dot"></span>
+            </span>
+            <span>Tạm hết hàng toàn hệ thống</span>
+          `;
+        } else if (selectedQty > 5) {
+          statusElement.className = "status-indicator-badge in-stock";
+          statusElement.innerHTML = `
+            <span class="pulse-dot-wrapper">
+              <span class="pulse-ring"></span>
+              <span class="pulse-dot"></span>
+            </span>
+            <span>Còn hàng tại ${selectedName} (${selectedQty} SP)</span>
+          `;
+        } else if (selectedQty > 0) {
+          statusElement.className = "status-indicator-badge low-stock";
+          statusElement.innerHTML = `
+            <span class="pulse-dot-wrapper warning">
+              <span class="pulse-ring"></span>
+              <span class="pulse-dot"></span>
+            </span>
+            <span>Sắp hết tại ${selectedName} (còn ${selectedQty} SP)</span>
+          `;
+        } else {
+          statusElement.className = "status-indicator-badge low-stock";
+          statusElement.innerHTML = `
+            <span class="pulse-dot-wrapper warning">
+              <span class="pulse-ring"></span>
+              <span class="pulse-dot"></span>
+            </span>
+            <span>Tạm hết tại ${selectedName} (Kho khác còn ${totalStock} SP)</span>
+          `;
+        }
+      }
+
+      if (totalStock <= 0) {
+        if (btnAddToCart) {
+          btnAddToCart.disabled = true;
+          btnAddToCart.classList.add("disabled");
+        }
+        if (btnBuyNow) {
+          btnBuyNow.disabled = true;
+          btnBuyNow.classList.add("disabled");
+          btnBuyNow.innerHTML = `<span class="fw-bold fs-6">HẾT HÀNG</span>`;
+        }
+        if (quantityInput) {
+          quantityInput.value = 0;
+          quantityInput.disabled = true;
+        }
+        const btnStickyCart = document.getElementById("btnStickyCart");
+        const btnStickyBuy = document.getElementById("btnStickyBuy");
+        if (btnStickyCart) {
+          btnStickyCart.disabled = true;
+          btnStickyCart.classList.add("disabled");
+        }
+        if (btnStickyBuy) {
+          btnStickyBuy.disabled = true;
+          btnStickyBuy.classList.add("disabled");
+          btnStickyBuy.innerText = "HẾT HÀNG";
+        }
+      }
+
+      const branchStockList = document.getElementById("branchStockList");
+      if (branchStockList) {
+        const renderBranchRow = (code, title, addr, qty) => {
+          const isSelected = code === selectedMakho;
+          const activeStyle = isSelected
+            ? 'style="border: 1.5px solid #2563eb; background: #eff6ff; border-radius: 10px; padding: 8px 10px; cursor: pointer;"'
+            : 'style="cursor: pointer; padding: 8px 10px; border-radius: 10px;"';
+          const dotClass =
+            qty > 5
+              ? "pulse-dot-wrapper"
+              : qty > 0
+                ? "pulse-dot-wrapper warning"
+                : "pulse-dot-wrapper danger";
+          const badgeHtml =
+            qty > 5
+              ? `<span class="badge bg-success-subtle text-success fw-bold rounded-pill px-3 py-1">Còn ${qty} SP</span>`
+              : qty > 0
+                ? `<span class="badge bg-warning-subtle text-warning-emphasis fw-bold rounded-pill px-3 py-1">Còn ${qty} SP</span>`
+                : `<span class="badge bg-danger-subtle text-danger fw-bold rounded-pill px-3 py-1">Tạm hết</span>`;
+          const selectedTag = isSelected
+            ? `<span class="badge bg-primary text-white rounded-pill ms-1" style="font-size:10px;">Đang xem</span>`
+            : "";
+
+          return `
+            <div class="branch-stock-item" data-pick-makho="${code}" ${activeStyle}>
+              <div>
+                <div class="fw-bold ${qty > 0 ? "text-dark" : "text-muted"} d-flex align-items-center gap-2 flex-wrap">
+                  <span class="${dotClass}">${qty > 0 ? '<span class="pulse-ring"></span>' : ""}<span class="pulse-dot"></span></span>
+                  <span>${title}</span>${selectedTag}
+                </div>
+                <div class="branch-stock-meta ps-3">${addr}</div>
+              </div>
+              ${badgeHtml}
+            </div>`;
+        };
+
+        branchStockList.innerHTML =
+          renderBranchRow(
+            "KHO_CN1",
+            "Chi nhánh 1: TP. Hồ Chí Minh",
+            "120 Nguyễn Thái Học, Q.1 • <b>Giao siêu tốc 2h</b>",
+            hcmQty,
+          ) +
+          renderBranchRow(
+            "KHO_CN2",
+            "Chi nhánh 2: Hà Nội",
+            "250 Cầu Giấy, Q. Cầu Giấy • <b>Giao siêu tốc 2h</b>",
+            hnQty,
+          ) +
+          renderBranchRow(
+            "KHO_TONG",
+            "Kho Tổng Trung Tâm",
+            "Tổng kho điều phối toàn quốc • Sẵn hàng chuyển kho",
+            tongQty,
+          );
+
+        branchStockList.querySelectorAll("[data-pick-makho]").forEach((row) => {
+          row.onclick = () => {
+            const picked = row.getAttribute("data-pick-makho");
+            if (!picked) return;
+            localStorage.setItem("hpstore_selected_makho", picked);
+            const locTextEl = document.getElementById("currentLocationText");
+            if (locTextEl && branchNames[picked]) {
+              locTextEl.innerText = branchNames[picked];
+            }
+            updateBranchAwareStockUI();
+          };
+        });
+      }
+    };
+
+    updateBranchAwareStockUI();
+    window.addEventListener("hpstore:branchChanged", updateBranchAwareStockUI);
 
     // Bảng thông số kỹ thuật chi tiết
     document.getElementById("spec-id").innerText = sp.masp;

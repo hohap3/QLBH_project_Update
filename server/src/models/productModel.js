@@ -218,6 +218,24 @@ class ProductModel {
         product.images = [];
       }
 
+      // Trả về tồn kho thực tế theo từng kho chi nhánh (KHO_TONG, KHO_CN1, KHO_CN2)
+      try {
+        const stockRows = await pool.query(
+          `SELECT makho, COALESCE(soluongton, 0)::int AS soluongton
+           FROM tonkho
+           WHERE masp = $1`,
+          [maSP],
+        );
+        const branchStock = { KHO_TONG: 0, KHO_CN1: 0, KHO_CN2: 0 };
+        for (const r of stockRows.rows) {
+          const k = String(r.makho || "").trim();
+          if (k) branchStock[k] = Math.max(0, parseInt(r.soluongton, 10) || 0);
+        }
+        product.branchStock = branchStock;
+      } catch (stockErr) {
+        product.branchStock = null;
+      }
+
       return product;
     } catch (error) {
       throw error;
