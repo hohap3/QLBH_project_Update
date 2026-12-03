@@ -85,47 +85,89 @@ function selectRelevantProducts(allProducts, userMessage) {
     "tren", "trieu", "dong", "vnd", "san", "pham", "may", "loai", "tot",
     "nhat", "va", "voi", "hay", "la", "cua", "tai", "shop", "hp", "store",
     "so", "sanh", "re", "dat", "cao", "thap", "ban", "chay", "hot", "moi",
+    "nhung", "cac", "cai", "chiec", "tam", "khoang", "toi", "da",
   ]);
 
   const tokens = normMsg
     .split(/[^a-z0-9]+/)
     .filter((w) => w.length >= 2 && !stopWords.has(w));
 
-  const categoryHints = [
-    { keys: ["dien thoai", "smartphone", "iphone", "samsung", "galaxy", "xiaomi", "oppo"], match: ["dien thoai", "smartphone", "iphone", "samsung", "galaxy"] },
-    { keys: ["laptop", "macbook", "may tinh", "notebook", "gaming", "hoc tap", "lap trinh"], match: ["laptop", "macbook", "book"] },
-    { keys: ["tai nghe", "headphone", "airpods", "sony", "am thanh", "loa"], match: ["tai nghe", "headphone", "sony", "airpods", "phu kien"] },
-    { keys: ["dong ho", "watch", "smartwatch"], match: ["dong ho", "watch"] },
-    { keys: ["tablet", "ipad", "may tinh bang"], match: ["tablet", "ipad", "may tinh bang"] },
-    { keys: ["phu kien", "sac", "cap", "op lung"], match: ["phu kien", "accessor"] },
+  const categoryDefs = [
+    {
+      label: "Laptop",
+      keys: ["laptop", "macbook", "may tinh xach tay", "notebook", "ultrabook", "book"],
+      match: ["laptop", "macbook", "book"],
+    },
+    {
+      label: "Điện thoại",
+      keys: ["dien thoai", "smartphone", "iphone", "samsung", "galaxy s", "galaxy a", "xiaomi", "oppo"],
+      match: ["dien thoai", "smartphone", "iphone", "galaxy s", "galaxy a", "galaxy z"],
+    },
+    {
+      label: "Tai nghe",
+      keys: ["tai nghe", "headphone", "airpods", "wh-1000", "earbuds"],
+      match: ["tai nghe", "headphone", "airpods", "wh-1000", "sony wh"],
+    },
+    {
+      label: "Đồng hồ thông minh",
+      keys: ["dong ho", "smartwatch", "apple watch", "galaxy watch"],
+      match: ["dong ho", "watch", "smartwatch"],
+    },
+    {
+      label: "Máy tính bảng",
+      keys: ["tablet", "ipad", "may tinh bang"],
+      match: ["tablet", "ipad", "may tinh bang"],
+    },
+    {
+      label: "Phụ kiện",
+      keys: ["phu kien", "sac du phong", "cap sac", "op lung", "chuot", "ban phim"],
+      match: ["phu kien", "accessor", "sac", "cap", "tai nghe"],
+    },
   ];
 
-  const activeCategoryTerms = [];
-  for (const hint of categoryHints) {
-    if (hint.keys.some((k) => normMsg.includes(k))) {
-      activeCategoryTerms.push(...hint.match);
+  // Nhận diện các danh mục khách hàng hỏi rõ ràng
+  const matchedCategories = categoryDefs.filter((cat) =>
+    cat.keys.some((k) => normMsg.includes(k)),
+  );
+
+  // Bước 1: Nếu khách hỏi rõ danh mục (VD: "laptop"), BẮT BUỘC lọc đúng danh mục đó — không lẫn SP khác!
+  let poolByCategory = allProducts;
+  if (matchedCategories.length > 0) {
+    poolByCategory = allProducts.filter((p) => {
+      const catHaystack = normalizeVi(
+        `${p.tendanhmuc || ""} ${p.madanhmuc || ""} ${p.tensp || ""}`,
+      );
+      return matchedCategories.some((cat) =>
+        cat.match.some((term) => catHaystack.includes(term)),
+      );
+    });
+  }
+
+  // Bước 2: Lọc chặt theo khoảng giá nếu khách có nêu tầm giá
+  let poolByPrice = poolByCategory;
+  let relaxedPrice = false;
+  if (minPrice !== null || maxPrice !== null) {
+    const strictPriceMatches = poolByCategory.filter((p) => {
+      const price = Number(p.giaban || 0);
+      if (minPrice !== null && price < minPrice) return false;
+      if (maxPrice !== null && price > maxPrice) return false;
+      return true;
+    });
+    poolByPrice = strictPriceMatches;
+    if (strictPriceMatches.length === 0) {
+      relaxedPrice = true;
     }
   }
 
-  const scored = allProducts.map((p) => {
+  // Bước 3: Chấm điểm độ khớp từ khóa + tồn kho trên tập đã lọc chặt
+  const scored = poolByPrice.map((p) => {
     const haystack = normalizeVi(
       `${p.tensp || ""} ${p.tendanhmuc || ""} ${p.madanhmuc || ""} ${p.mota || ""}`,
     );
     let score = 0;
-
     for (const tk of tokens) {
       if (haystack.includes(tk)) score += 10;
     }
-    for (const ct of activeCategoryTerms) {
-      if (haystack.includes(ct)) score += 6;
-    }
-
-    const price = Number(p.giaban || 0);
-    if (minPrice !== null && price >= minPrice) score += 4;
-    if (maxPrice !== null && price <= maxPrice) score += 4;
-    if (minPrice !== null && price < minPrice) score -= 12;
-    if (maxPrice !== null && price > maxPrice) score -= 12;
-
     if (Number(p.soluongton || 0) > 0) score += 2;
     return { product: p, score };
   });
@@ -134,33 +176,34 @@ function selectRelevantProducts(allProducts, userMessage) {
   const wantsExpensive = /dat nhat|cao cap|flagship|xin nhat/.test(normMsg);
   const wantsBestSeller = /ban chay|noi bat|hot|pho bien|nhieu nguoi mua/.test(normMsg);
 
-  let filtered = scored.filter((x) => {
-    const price = Number(x.product.giaban || 0);
-    if (minPrice !== null && price < minPrice) return false;
-    if (maxPrice !== null && price > maxPrice) return false;
-    return true;
-  });
-
-  if (filtered.length === 0) filtered = scored;
-
-  filtered.sort((a, b) => {
+  scored.sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
     if (wantsCheapest) return Number(a.product.giaban) - Number(b.product.giaban);
     if (wantsExpensive) return Number(b.product.giaban) - Number(a.product.giaban);
     if (wantsBestSeller) return Number(b.product.tongdaban || 0) - Number(a.product.tongdaban || 0);
-    return Number(b.product.tongdaban || 0) - Number(a.product.tongdaban || 0);
+    return Number(a.product.giaban) - Number(b.product.giaban);
   });
 
   return {
-    suggested: filtered.slice(0, 4).map((x) => x.product),
+    suggested: scored.slice(0, 4).map((x) => x.product),
+    categoryMatchedAll: poolByCategory,
+    matchedCategoryLabels: matchedCategories.map((c) => c.label),
+    relaxedPrice,
     priceIntent: { minPrice, maxPrice },
   };
 }
 
-function buildLocalFallbackReply(userMessage, suggested, allProducts, priceIntent) {
+function buildLocalFallbackReply(
+  userMessage,
+  suggested,
+  allProducts,
+  priceIntent,
+  matchedCategoryLabels = [],
+  relaxedPrice = false,
+  categoryMatchedAll = [],
+) {
   const norm = normalizeVi(userMessage);
 
-  // Hỏi về chính sách giao hàng / bảo hành / thanh toán / chi nhánh
   if (/bao hanh|doi tra/.test(norm)) {
     return "Tất cả sản phẩm tại **HP STORE** đều được bảo hành chính hãng **12 tháng** và hỗ trợ **1 đổi 1 trong 30 ngày** nếu có lỗi từ nhà sản xuất. Bạn có thể bảo hành tại bất kỳ chi nhánh nào của hệ thống nhé!";
   }
@@ -171,22 +214,30 @@ function buildLocalFallbackReply(userMessage, suggested, allProducts, priceInten
     return "HP STORE hỗ trợ thanh toán **COD (nhận hàng trả tiền)**, **Chuyển khoản mã QR VietQR** và **trả góp 0%**. Khi thanh toán bạn còn có thể áp dụng **mã giảm giá (Voucher)** và đổi điểm tích lũy HP Member!";
   }
 
-  // Kiểm tra câu hỏi hoàn toàn ngoài phạm vi mua sắm
   const isGreeting = /^(xin chao|chao|hello|hi|alo|shop oi|ad oi)/.test(norm);
   if (isGreeting) {
     return `Xin chào bạn! Mình là **Trợ lý AI của HP STORE**. Hiện cửa hàng đang có **${allProducts.length} sản phẩm công nghệ chính hãng**. Bạn đang cần tìm **Điện thoại, Laptop, Tai nghe** hay tầm giá khoảng bao nhiêu triệu để mình gợi ý nhanh nhé?`;
   }
 
+  const catText =
+    matchedCategoryLabels.length > 0 ? matchedCategoryLabels.join(" / ") : "sản phẩm";
+
   if (suggested.length === 0) {
-    return "Hiện tại mình chưa tìm thấy sản phẩm khớp đúng yêu cầu này trong kho HP STORE. Bạn thử mở rộng tầm giá hoặc nhắn tên dòng máy (VD: *iPhone, Samsung, MacBook, Sony*) để mình kiểm tra giúp nhé!";
+    if (relaxedPrice && categoryMatchedAll.length > 0) {
+      const cheapest = [...categoryMatchedAll].sort(
+        (a, b) => Number(a.giaban) - Number(b.giaban),
+      )[0];
+      return `Hiện tại **HP STORE** chưa có mẫu **${catText}** nào nằm đúng tầm giá bạn yêu cầu. Mẫu **${catText}** có giá tốt nhất hiện tại là **${cheapest.tensp}** với giá **${Number(cheapest.giaban).toLocaleString("vi-VN")}đ**. Bạn có muốn xem thêm các mẫu ${catText} hiện có không?`;
+    }
+    return `Hiện tại mình chưa tìm thấy mẫu **${catText}** nào phù hợp đúng yêu cầu trong kho HP STORE. Bạn thử đổi tầm giá hoặc tên dòng máy khác nhé!`;
   }
 
   const priceNote =
     priceIntent.minPrice || priceIntent.maxPrice
-      ? ` trong tầm giá bạn quan tâm`
+      ? ` trong tầm giá bạn yêu cầu`
       : "";
 
-  const lines = suggested.slice(0, 3).map((p, idx) => {
+  const lines = suggested.map((p, idx) => {
     const priceStr = Number(p.giaban || 0).toLocaleString("vi-VN") + "đ";
     const stockStr =
       Number(p.soluongton || 0) > 0
@@ -195,7 +246,7 @@ function buildLocalFallbackReply(userMessage, suggested, allProducts, priceInten
     return `${idx + 1}. **${p.tensp}** — **${priceStr}** (${stockStr})`;
   });
 
-  return `Dựa trên kho hàng thực tế của **HP STORE**${priceNote}, mình gợi ý cho bạn các lựa chọn nổi bật sau:\n\n${lines.join("\n")}\n\nBạn có thể bấm trực tiếp vào thẻ sản phẩm bên dưới để xem chi tiết cấu hình, đánh giá và đặt mua ngay!`;
+  return `Dựa trên kho hàng thực tế của **HP STORE**, đây là các mẫu **${catText}** phù hợp${priceNote}:\n\n${lines.join("\n")}\n\nBạn bấm vào thẻ sản phẩm bên dưới để xem chi tiết và đặt mua ngay nhé!`;
 }
 
 async function callGeminiWithGuardrail(userMessage, history, catalogProducts) {
@@ -315,13 +366,24 @@ const aiChatController = {
       `);
       const allProducts = catalogRes.rows || [];
 
-      const { suggested, priceIntent } = selectRelevantProducts(
-        allProducts,
-        message,
-      );
+      const {
+        suggested,
+        categoryMatchedAll,
+        matchedCategoryLabels,
+        relaxedPrice,
+        priceIntent,
+      } = selectRelevantProducts(allProducts, message);
+
+      // Nếu khách hỏi rõ danh mục (VD: Laptop), chỉ gửi danh mục đó cho Gemini để AI không gợi ý nhầm sang điện thoại/tai nghe!
+      const catalogForGemini =
+        matchedCategoryLabels.length > 0 ? categoryMatchedAll : allProducts;
 
       // Ưu tiên gọi Gemini API với RAG + Guardrail; nếu chưa có key hoặc hết quota thì fallback thông minh
-      let reply = await callGeminiWithGuardrail(message, history, allProducts);
+      let reply = await callGeminiWithGuardrail(
+        message,
+        history,
+        catalogForGemini,
+      );
       let source = "gemini";
 
       if (!reply) {
@@ -330,6 +392,9 @@ const aiChatController = {
           suggested,
           allProducts,
           priceIntent,
+          matchedCategoryLabels,
+          relaxedPrice,
+          categoryMatchedAll,
         );
         source = "smart-fallback";
       }

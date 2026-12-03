@@ -230,6 +230,14 @@ function injectStyles() {
       flex-shrink: 0;
     }
     .hp-ai-send:disabled { opacity: 0.6; cursor: not-allowed; }
+    .hp-ai-fab.has-hotline {
+      bottom: 84px;
+      right: 24px;
+    }
+    .hp-ai-panel.has-hotline {
+      bottom: 142px;
+      right: 24px;
+    }
     @media (max-width: 767.98px) {
       .hp-ai-fab {
         right: 14px;
@@ -237,11 +245,19 @@ function injectStyles() {
         padding: 10px 14px;
         font-size: 12.5px;
       }
+      .hp-ai-fab.has-hotline {
+        bottom: 136px;
+        right: 14px;
+      }
       .hp-ai-panel {
         right: 12px;
         bottom: 130px;
         width: calc(100vw - 24px);
-        height: 440px;
+        height: 430px;
+      }
+      .hp-ai-panel.has-hotline {
+        bottom: 186px;
+        max-height: calc(100vh - 210px);
       }
     }
   `;
@@ -320,6 +336,12 @@ export function initAiChatWidget() {
     const fab = document.getElementById("hpAiFabBtn");
     const panel = document.getElementById("hpAiPanel");
     const closeBtn = document.getElementById("hpAiCloseBtn");
+
+    // Tự động đẩy nút AI lên trên nếu trang có nút Hotline nổi ở góc phải dưới
+    if (document.querySelector(".hp-floating-hotline")) {
+      fab.classList.add("has-hotline");
+      panel.classList.add("has-hotline");
+    }
     const form = document.getElementById("hpAiForm");
     const input = document.getElementById("hpAiInput");
     const sendBtn = document.getElementById("hpAiSendBtn");
