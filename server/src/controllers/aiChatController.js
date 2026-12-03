@@ -510,14 +510,13 @@ async function callGeminiWithGuardrail(
   const apiKey = (process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey) return null;
 
-  // Thử lần lượt các model Gemini mới nhất trên Free Tier (ưu tiên gemini-3.5-flash-lite theo khuyến nghị mới của Google)
+  // Danh sách model Gemini mới nhất trên Free Tier
   const preferredModel = (process.env.GEMINI_MODEL || "").trim();
   const modelCandidates = [
     preferredModel,
     "gemini-3.5-flash-lite",
     "gemini-3.5-flash",
-    "gemini-2.5-flash-lite",
-    "gemini-2.0-flash",
+    "gemini-3.8-flash",
   ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
 
   const compactCatalog = catalogProducts.slice(0, 45).map((p) => ({
