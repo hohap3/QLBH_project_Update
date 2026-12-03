@@ -22,7 +22,8 @@ const ThongKeController = {
   getDashboardOverview: async (req, res) => {
     try {
       const branch = req.branch || req.query?.branch;
-      const stats = await ThongKeModel.getQuickStats(branch);
+      const { year, month } = req.query || {};
+      const stats = await ThongKeModel.getQuickStats(branch, year, month);
       res.status(200).json({
         success: true,
         data: stats,
@@ -40,12 +41,17 @@ const ThongKeController = {
   getTopProducts: async (req, res) => {
     try {
       const branch = req.branch || req.query?.branch;
-      const data = await ThongKeModel.getTopSellingProducts(branch);
+      const { year, month } = req.query || {};
+      const data = await ThongKeModel.getTopSellingProducts(branch, year, month);
 
       const formattedData = data.map((item) => ({
+        masp: item.masp,
         label: item.label,
+        category: item.category,
         totalQty: item.totalqty,
         totalRevenue: item.totalrevenue,
+        branchBreakdown: item.branchBreakdown,
+        topBranch: item.topBranch,
       }));
 
       res.status(200).json({ success: true, data: formattedData });
@@ -60,19 +66,9 @@ const ThongKeController = {
   getMonthlyStats: async (req, res) => {
     try {
       const branch = req.branch || req.query?.branch;
-      const dbData = await ThongKeModel.getOrdersByMonth(branch);
-      const currentMonth = new Date().getMonth() + 1;
-
-      const formattedData = Array.from({ length: currentMonth }, (_, index) => {
-        const monthNum = index + 1;
-        const matched = dbData.find((item) => Number(item.month) === monthNum);
-        return {
-          label: `T${monthNum}`,
-          value: matched ? parseInt(matched.ordercount) : 0,
-        };
-      });
-
-      res.status(200).json({ success: true, data: formattedData });
+      const { year, month } = req.query || {};
+      const data = await ThongKeModel.getOrdersByMonth(branch, year, month);
+      res.status(200).json({ success: true, data });
     } catch (error) {
       console.error("Lỗi lấy thống kê đơn hàng theo tháng:", error);
       res.status(500).json({
@@ -85,27 +81,31 @@ const ThongKeController = {
   getMonthlyRevenue: async (req, res) => {
     try {
       const branch = req.branch || req.query?.branch;
-      const dbData = await ThongKeModel.getRevenueByMonth(branch);
-      const currentMonth = new Date().getMonth() + 1;
-
-      const formattedData = Array.from({ length: currentMonth }, (_, index) => {
-        const monthNum = index + 1;
-        const matched = dbData.find((item) => Number(item.month) === monthNum);
-        return {
-          label: `T${monthNum}`,
-          value: matched ? parseFloat(matched.totalrevenue) : 0,
-        };
-      });
-
+      const { year, month } = req.query || {};
+      const data = await ThongKeModel.getRevenueByMonth(branch, year, month);
       res.status(200).json({
         success: true,
-        data: formattedData,
+        data,
       });
     } catch (error) {
       console.error("Lỗi lấy thống kê doanh thu theo tháng:", error);
       res.status(500).json({
         success: false,
         message: "Lỗi hệ thống khi lấy thống kê doanh thu theo tháng",
+      });
+    }
+  },
+
+  getBranchPerformance: async (req, res) => {
+    try {
+      const { year, month } = req.query || {};
+      const data = await ThongKeModel.getBranchPerformance(year, month);
+      res.status(200).json({ success: true, data });
+    } catch (error) {
+      console.error("Lỗi lấy hiệu suất chi nhánh:", error);
+      res.status(500).json({
+        success: false,
+        message: "Lỗi hệ thống khi lấy hiệu suất chi nhánh",
       });
     }
   },

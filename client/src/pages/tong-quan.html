@@ -1,21 +1,66 @@
 <div class="container-fluid px-3 px-md-4 py-4" style="width: 100%; max-width: none; margin: 0 auto;">
-  <!-- ROW 0: KPIs (6 Cards Liên kết - Hình 2) -->
+  <!-- THANH BỘ LỌC KỲ BÁO CÁO (XEM THEO TỪNG THÁNG / CẢ NĂM) -->
+  <div class="card border-0 shadow-sm rounded-4 p-3 mb-4 bg-white">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div class="d-flex align-items-center gap-2">
+        <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-primary bg-opacity-10 text-primary" style="width: 40px; height: 40px;">
+          <i class="fa-solid fa-chart-pie fs-5"></i>
+        </span>
+        <div>
+          <h5 class="fw-bold mb-0 text-dark">Bảng Phân Tích Kinh Doanh Chi Tiết</h5>
+          <div class="small text-muted" id="dashboardPeriodSummary">Đang tải kỳ báo cáo...</div>
+        </div>
+      </div>
+
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="btn-group btn-group-sm" role="group" aria-label="Chọn nhanh kỳ">
+          <button type="button" class="btn btn-outline-primary fw-semibold" id="btnQuickThisMonth">Tháng này</button>
+          <button type="button" class="btn btn-outline-primary fw-semibold" id="btnQuickPrevMonth">Tháng trước</button>
+          <button type="button" class="btn btn-outline-primary fw-semibold" id="btnQuickFullYear">Cả năm</button>
+        </div>
+
+        <select id="statsMonthFilter" class="form-select form-select-sm shadow-none border bg-light fw-semibold" style="width: auto; border-radius: 8px;" title="Chọn tháng cần xem chi tiết">
+          <option value="0">Cả năm (12 tháng)</option>
+          <option value="1">Tháng 1</option>
+          <option value="2">Tháng 2</option>
+          <option value="3">Tháng 3</option>
+          <option value="4">Tháng 4</option>
+          <option value="5">Tháng 5</option>
+          <option value="6">Tháng 6</option>
+          <option value="7">Tháng 7</option>
+          <option value="8">Tháng 8</option>
+          <option value="9">Tháng 9</option>
+          <option value="10">Tháng 10</option>
+          <option value="11">Tháng 11</option>
+          <option value="12">Tháng 12</option>
+        </select>
+
+        <select id="statsYearFilter" class="form-select form-select-sm shadow-none border bg-light fw-semibold" style="width: auto; border-radius: 8px;" title="Chọn năm báo cáo">
+          <option value="2026">Năm 2026</option>
+          <option value="2025">Năm 2025</option>
+          <option value="2024">Năm 2024</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- ROW 0: KPIs (6 Thẻ Liên kết Trực quan) -->
   <div class="row g-3 mb-4">
     <!-- 1. Doanh thu -->
     <div class="col-md-4 col-lg-2">
-      <div class="card border-0 shadow-sm rounded-4 h-100 p-3 p-xl-4 bg-white d-flex flex-column justify-content-between kpi-card-interactive" data-kpi-action="scroll-revenue" title="Nhấp để xem biểu đồ Doanh thu chi tiết">
+      <div class="card border-0 shadow-sm rounded-4 h-100 p-3 p-xl-4 bg-white d-flex flex-column justify-content-between kpi-card-interactive" data-kpi-action="scroll-revenue" title="Nhấp để xem biểu đồ Doanh thu & Lợi nhuận">
         <div class="d-flex justify-content-between align-items-center mb-2">
           <div class="d-flex align-items-center gap-1">
-            <p class="text-muted mb-0 fw-medium" style="font-size: 14px;">Doanh thu</p>
-            <i class="fa-solid fa-arrow-up-right-from-square kpi-link-badge text-danger"></i>
+            <p class="text-muted mb-0 fw-medium" style="font-size: 13.5px;">Doanh thu thực</p>
+            <i class="fa-solid fa-arrow-up-right-from-square kpi-link-badge text-primary"></i>
           </div>
           <i class="fa-solid fa-dollar-sign text-success bg-success bg-opacity-10 rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px; font-size: 14px;"></i>
         </div>
-        <div class="fs-3 fw-bold mb-1 text-dark lh-1" id="totalRevenue" style="letter-spacing: -0.5px;">0đ</div>
+        <div class="fs-4 fw-bold mb-1 text-dark lh-1" id="totalRevenue" style="letter-spacing: -0.5px;">0đ</div>
         <div id="revenueSub" class="text-muted small mb-2" style="font-size: 11px; min-height: 16px;"></div>
         <div class="d-flex align-items-center flex-wrap gap-1">
-          <span class="badge rounded-pill bg-light text-secondary" id="revenueBadge" style="font-size: 12px; font-weight: 600;"><span id="revenueTrend">--</span></span>
-          <span class="text-muted" style="font-size: 12px;">so với kỳ trước</span>
+          <span class="badge rounded-pill bg-light text-secondary" id="revenueBadge" style="font-size: 11.5px; font-weight: 600;"><span id="revenueTrend">--</span></span>
+          <span class="text-muted" style="font-size: 11.5px;">so với kỳ trước</span>
         </div>
       </div>
     </div>
@@ -24,96 +69,99 @@
       <div class="card border-0 shadow-sm rounded-4 h-100 p-3 p-xl-4 bg-white d-flex flex-column justify-content-between kpi-card-interactive" data-kpi-page="don-hang" title="Nhấp để mở trang Quản lý đơn hàng">
         <div class="d-flex justify-content-between align-items-center mb-2">
           <div class="d-flex align-items-center gap-1">
-            <p class="text-muted mb-0 fw-medium" style="font-size: 14px;">Đơn hàng</p>
+            <p class="text-muted mb-0 fw-medium" style="font-size: 13.5px;">Tổng đơn hàng</p>
             <i class="fa-solid fa-arrow-up-right-from-square kpi-link-badge text-primary"></i>
           </div>
           <i class="fa-solid fa-cart-shopping text-primary bg-primary bg-opacity-10 rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px; font-size: 14px;"></i>
         </div>
-        <div class="fs-3 fw-bold mb-3 text-dark lh-1" id="totalOrders" style="letter-spacing: -0.5px;">0</div>
+        <div class="fs-4 fw-bold mb-3 text-dark lh-1" id="totalOrders" style="letter-spacing: -0.5px;">0</div>
         <div class="d-flex align-items-center flex-wrap gap-1">
-          <span class="badge rounded-pill bg-light text-secondary" id="ordersBadge" style="font-size: 12px; font-weight: 600;"><span id="ordersTrend">--</span></span>
-          <span class="text-muted" style="font-size: 12px;">so với kỳ trước</span>
+          <span class="badge rounded-pill bg-light text-secondary" id="ordersBadge" style="font-size: 11.5px; font-weight: 600;"><span id="ordersTrend">--</span></span>
+          <span class="text-muted" style="font-size: 11.5px;">so với kỳ trước</span>
         </div>
       </div>
     </div>
-    <!-- 3. Khách hàng -->
+    <!-- 3. Khách mua hàng -->
     <div class="col-md-4 col-lg-2">
       <div class="card border-0 shadow-sm rounded-4 h-100 p-3 p-xl-4 bg-white d-flex flex-column justify-content-between kpi-card-interactive" data-kpi-page="khach-hang" title="Nhấp để mở trang Quản lý khách hàng">
         <div class="d-flex justify-content-between align-items-center mb-2">
           <div class="d-flex align-items-center gap-1">
-            <p class="text-muted mb-0 fw-medium" style="font-size: 14px;">Khách mới</p>
+            <p class="text-muted mb-0 fw-medium" style="font-size: 13.5px;">Khách phát sinh</p>
             <i class="fa-solid fa-arrow-up-right-from-square kpi-link-badge text-info"></i>
           </div>
           <i class="fa-solid fa-users text-info bg-info bg-opacity-10 rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px; font-size: 14px;"></i>
         </div>
-        <div class="fs-3 fw-bold mb-3 text-dark lh-1" id="totalCustomers" style="letter-spacing: -0.5px;">0</div>
+        <div class="fs-4 fw-bold mb-3 text-dark lh-1" id="totalCustomers" style="letter-spacing: -0.5px;">0</div>
         <div class="d-flex align-items-center flex-wrap gap-1">
-          <span class="badge rounded-pill bg-light text-secondary" id="customersBadge" style="font-size: 12px; font-weight: 600;"><span id="customersTrend">--</span></span>
-          <span class="text-muted" style="font-size: 12px;">so với kỳ trước</span>
+          <span class="badge rounded-pill bg-light text-secondary" id="customersBadge" style="font-size: 11.5px; font-weight: 600;"><span id="customersTrend">--</span></span>
+          <span class="text-muted" style="font-size: 11.5px;">so với kỳ trước</span>
         </div>
       </div>
     </div>
-    <!-- 4. Lợi nhuận -->
+    <!-- 4. Lợi nhuận gộp -->
     <div class="col-md-4 col-lg-2">
-      <div class="card border-0 shadow-sm rounded-4 h-100 p-3 p-xl-4 bg-white d-flex flex-column justify-content-between kpi-card-interactive" data-kpi-action="scroll-revenue" title="Nhấp để xem chi tiết Lợi nhuận">
+      <div class="card border-0 shadow-sm rounded-4 h-100 p-3 p-xl-4 bg-white d-flex flex-column justify-content-between kpi-card-interactive" data-kpi-action="scroll-revenue" title="Nhấp để xem chi tiết Lợi nhuận gộp">
         <div class="d-flex justify-content-between align-items-center mb-2">
           <div class="d-flex align-items-center gap-1">
-            <p class="text-muted mb-0 fw-medium" style="font-size: 14px;">Lợi nhuận gộp</p>
+            <p class="text-muted mb-0 fw-medium" style="font-size: 13.5px;">Lợi nhuận gộp</p>
             <i class="fa-solid fa-arrow-up-right-from-square kpi-link-badge text-warning"></i>
           </div>
           <i class="fa-solid fa-chart-line text-warning bg-warning bg-opacity-10 rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px; font-size: 14px;"></i>
         </div>
-        <div class="fs-3 fw-bold mb-3 text-dark lh-1" id="totalProfit" style="letter-spacing: -0.5px;">0đ</div>
+        <div class="fs-4 fw-bold mb-3 text-dark lh-1" id="totalProfit" style="letter-spacing: -0.5px;">0đ</div>
         <div class="d-flex align-items-center flex-wrap gap-1">
-          <span class="badge rounded-pill bg-light text-secondary" id="profitBadge" style="font-size: 12px; font-weight: 600;"><span id="profitTrend">--</span></span>
-          <span class="text-muted" style="font-size: 12px;">so với kỳ trước</span>
+          <span class="badge rounded-pill bg-light text-secondary" id="profitBadge" style="font-size: 11.5px; font-weight: 600;"><span id="profitTrend">--</span></span>
+          <span class="text-muted" style="font-size: 11.5px;">so với kỳ trước</span>
         </div>
       </div>
     </div>
-    <!-- 5. Giá trị trung bình đơn -->
+    <!-- 5. Giá trị trung bình đơn (AOV) -->
     <div class="col-md-4 col-lg-2">
-      <div class="card border-0 shadow-sm rounded-4 h-100 p-3 p-xl-4 bg-white d-flex flex-column justify-content-between kpi-card-interactive" data-kpi-page="don-hang" title="Nhấp để xem danh sách Đơn hàng & AOV">
+      <div class="card border-0 shadow-sm rounded-4 h-100 p-3 p-xl-4 bg-white d-flex flex-column justify-content-between kpi-card-interactive" data-kpi-page="don-hang" title="Giá trị trung bình trên mỗi đơn hàng">
         <div class="d-flex justify-content-between align-items-center mb-2">
           <div class="d-flex align-items-center gap-1">
-            <p class="text-muted mb-0 fw-medium" style="font-size: 14px;">AOV</p>
+            <p class="text-muted mb-0 fw-medium" style="font-size: 13.5px;">TB / Đơn (AOV)</p>
             <i class="fa-solid fa-arrow-up-right-from-square kpi-link-badge text-danger"></i>
           </div>
           <i class="fa-solid fa-receipt text-danger bg-danger bg-opacity-10 rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px; font-size: 14px;"></i>
         </div>
-        <div class="fs-3 fw-bold mb-3 text-dark lh-1" id="totalAOV" style="letter-spacing: -0.5px;">0đ</div>
+        <div class="fs-4 fw-bold mb-3 text-dark lh-1" id="totalAOV" style="letter-spacing: -0.5px;">0đ</div>
         <div class="d-flex align-items-center flex-wrap gap-1">
-          <span class="text-muted" style="font-size: 12px;">Tính toán tự động</span>
+          <span class="text-muted" style="font-size: 11.5px;">Doanh thu / Tổng đơn</span>
         </div>
       </div>
     </div>
-    <!-- 6. Tồn kho (Thời gian thực) -->
+    <!-- 6. Tồn kho -->
     <div class="col-md-4 col-lg-2">
       <div class="card border-0 shadow-sm rounded-4 h-100 p-3 p-xl-4 bg-white d-flex flex-column justify-content-between kpi-card-interactive" data-kpi-page="quanly-khohang" title="Nhấp để mở trang Quản lý kho hàng">
         <div class="d-flex justify-content-between align-items-center mb-2">
           <div class="d-flex align-items-center gap-1">
-            <p class="text-muted mb-0 fw-medium" style="font-size: 14px;">Tồn kho</p>
+            <p class="text-muted mb-0 fw-medium" style="font-size: 13.5px;">Tồn kho thực</p>
             <i class="fa-solid fa-arrow-up-right-from-square kpi-link-badge text-primary"></i>
           </div>
           <i class="fa-solid fa-boxes-stacked text-primary bg-primary bg-opacity-10 rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px; font-size: 14px;"></i>
         </div>
-        <div class="fs-3 fw-bold mb-3 text-dark lh-1" id="totalInventory" style="letter-spacing: -0.5px;">0 SP</div>
+        <div class="fs-4 fw-bold mb-3 text-dark lh-1" id="totalInventory" style="letter-spacing: -0.5px;">0 SP</div>
         <div class="d-flex align-items-center flex-wrap gap-1">
-          <span class="badge rounded-pill bg-success bg-opacity-10 text-success" id="inventoryBadge" style="font-size: 12px; font-weight: 600;">Thời gian thực</span>
-          <span class="text-muted" style="font-size: 12px;" id="inventorySub">toàn hệ thống</span>
+          <span class="badge rounded-pill bg-success bg-opacity-10 text-success" id="inventoryBadge" style="font-size: 11.5px; font-weight: 600;">Thời gian thực</span>
+          <span class="text-muted" style="font-size: 11.5px;" id="inventorySub">toàn hệ thống</span>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- ROW 1: Revenue (8) & Orders (4) -->
+  <!-- ROW 1: Doanh thu & Lợi nhuận gộp (8) + Cơ cấu đơn hàng theo trạng thái (4) -->
   <div class="row g-3 mb-4">
-    <!-- Doanh thu Chart (8 cols) -->
     <div class="col-lg-8">
-      <div class="card border-0 shadow-sm rounded-4 p-4 h-100 bg-white">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-          <h6 class="fw-bold mb-0 text-dark fs-5">Doanh thu theo thời gian</h6>
+      <div class="card border-0 shadow-sm rounded-4 p-4 h-100 bg-white d-flex flex-column">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <div>
+            <h6 class="fw-bold mb-0 text-dark fs-5" id="revenueChartTitle">Doanh thu &amp; Lợi nhuận gộp theo thời gian</h6>
+            <small class="text-muted">So sánh doanh thu bán hàng thực tế (cột) và lợi nhuận gộp sau giá vốn (đường)</small>
+          </div>
+          <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary fw-semibold px-3 py-2" id="revenueChartModeBadge">12 tháng</span>
         </div>
-        <div style="height: 360px; position: relative;">
+        <div style="height: 320px; position: relative;">
           <div class="skeleton-chart position-absolute w-100 h-100 d-flex align-items-end gap-2 pb-3" id="skeletonRev">
             <div class="w-100 bg-secondary bg-opacity-10 rounded-top placeholder-glow placeholder" style="height: 40%"></div>
             <div class="w-100 bg-secondary bg-opacity-10 rounded-top placeholder-glow placeholder" style="height: 60%"></div>
@@ -124,106 +172,184 @@
           </div>
           <canvas id="monthlyRevenueChart" style="position: relative; z-index: 2;"></canvas>
         </div>
+        <div class="mt-3 p-3 rounded-3 small" id="insightRevenue" style="background: #f8fafc; border-left: 3px solid #2563eb; color: #334155;">
+          Đang phân tích dữ liệu doanh thu &amp; lợi nhuận...
+        </div>
       </div>
     </div>
-    <!-- Đơn hàng Chart (4 cols) -->
+
     <div class="col-lg-4">
-      <div class="card border-0 shadow-sm rounded-4 p-4 h-100 bg-white">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-          <h6 class="fw-bold mb-0 text-dark fs-5">Đơn hàng theo thời gian</h6>
+      <div class="card border-0 shadow-sm rounded-4 p-4 h-100 bg-white d-flex flex-column">
+        <div class="mb-3">
+          <h6 class="fw-bold mb-0 text-dark fs-5" id="ordersChartTitle">Cơ cấu đơn hàng theo trạng thái</h6>
+          <small class="text-muted">Theo dõi tỷ lệ hoàn thành, đang xử lý và đơn hủy</small>
         </div>
-        <div style="height: 360px; position: relative;">
+        <div style="height: 320px; position: relative;">
           <div class="skeleton-chart position-absolute w-100 h-100 d-flex align-items-end gap-2 pb-3" id="skeletonOrd">
             <div class="w-100 bg-secondary bg-opacity-10 rounded-top placeholder-glow placeholder" style="height: 50%"></div>
             <div class="w-100 bg-secondary bg-opacity-10 rounded-top placeholder-glow placeholder" style="height: 20%"></div>
             <div class="w-100 bg-secondary bg-opacity-10 rounded-top placeholder-glow placeholder" style="height: 70%"></div>
             <div class="w-100 bg-secondary bg-opacity-10 rounded-top placeholder-glow placeholder" style="height: 90%"></div>
-            <div class="w-100 bg-secondary bg-opacity-10 rounded-top placeholder-glow placeholder" style="height: 30%"></div>
-            <div class="w-100 bg-secondary bg-opacity-10 rounded-top placeholder-glow placeholder" style="height: 60%"></div>
           </div>
           <canvas id="monthlyOrdersChart" style="position: relative; z-index: 2;"></canvas>
         </div>
+        <div class="mt-3 p-3 rounded-3 small" id="insightOrders" style="background: #f8fafc; border-left: 3px solid #10b981; color: #334155;">
+          Đang phân tích cơ cấu đơn hàng...
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- ROW 2: Category (5) & Top Products (7) -->
+  <!-- ROW 2 (MỚI): HIỆU SUẤT & SẢN PHẨM BÁN CHẠY THEO TỪNG CHI NHÁNH -->
   <div class="row g-3 mb-4">
-    <!-- Category Chart (5 cols) -->
-    <div class="col-lg-5">
-      <div class="card border-0 shadow-sm rounded-4 p-4 h-100 bg-white">
-        <h6 class="fw-bold mb-4 text-dark fs-5">Sản phẩm theo danh mục</h6>
-        <div style="height: 340px; position: relative;" class="w-100">
-          <canvas id="categoryPieChart"></canvas>
+    <div class="col-12">
+      <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <div>
+            <h6 class="fw-bold mb-0 text-dark fs-5">
+              <i class="fa-solid fa-store text-primary me-2"></i>Hiệu suất Kinh doanh &amp; Sản phẩm Bán chạy theo Chi nhánh
+            </h6>
+            <small class="text-muted">So sánh doanh thu, số đơn hàng và sản phẩm chủ lực tại Kho Tổng, TP. Hồ Chí Minh và Hà Nội</small>
+          </div>
+          <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary fw-semibold px-3 py-2">Đa chi nhánh</span>
+        </div>
+
+        <div class="row g-3 align-items-stretch">
+          <div class="col-lg-5">
+            <div style="height: 260px; position: relative;">
+              <canvas id="branchComparisonChart"></canvas>
+            </div>
+          </div>
+          <div class="col-lg-7">
+            <div class="row g-3 h-100" id="branchPerfCards">
+              <div class="col-12 text-center text-muted py-5">Đang tải hiệu suất từng chi nhánh...</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-3 p-3 rounded-3 small" id="insightBranches" style="background: #f8fafc; border-left: 3px solid #0ea5e9; color: #334155;">
+          Đang tổng hợp so sánh giữa 3 chi nhánh...
         </div>
       </div>
     </div>
-    <!-- Top Products (7 cols) -->
+  </div>
+
+  <!-- ROW 3: Top Sản Phẩm + Chi nhánh bán chạy (7) & Cơ cấu Danh mục (5) -->
+  <div class="row g-3 mb-4">
     <div class="col-lg-7">
-      <div class="card border-0 shadow-sm rounded-4 p-4 h-100 bg-white">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-          <h6 class="fw-bold mb-0 text-dark fs-5">Top Sản Phẩm</h6>
-          <select id="topProductsFilter" class="form-select form-select-sm shadow-none border-0 bg-light fw-medium" style="width: auto; border-radius: 8px;">
-            <option value="revenue">Theo doanh thu</option>
-            <option value="quantity">Theo số lượng</option>
+      <div class="card border-0 shadow-sm rounded-4 p-4 h-100 bg-white d-flex flex-column">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <div>
+            <h6 class="fw-bold mb-0 text-dark fs-5">Top Sản phẩm Bán chạy &amp; Chi nhánh tiêu thụ</h6>
+            <small class="text-muted">Xem sản phẩm bán chạy nhất và chi nhánh nào tiêu thụ mạnh nhất</small>
+          </div>
+          <select id="topProductsFilter" class="form-select form-select-sm shadow-none border bg-light fw-semibold" style="width: auto; border-radius: 8px;">
+            <option value="revenue">Xếp theo doanh thu</option>
+            <option value="quantity">Xếp theo số lượng bán</option>
           </select>
         </div>
-        <div style="height: 340px; position: relative;" class="w-100">
-           <canvas id="topProductsChart"></canvas>
+
+        <div style="height: 240px; position: relative;" class="w-100">
+          <canvas id="topProductsChart"></canvas>
+        </div>
+
+        <!-- Bảng chi tiết sản phẩm bán chạy ở chi nhánh nào -->
+        <div class="table-responsive mt-3">
+          <table class="table table-sm table-hover align-middle mb-0" style="font-size: 12.5px;">
+            <thead class="table-light">
+              <tr>
+                <th>Sản phẩm</th>
+                <th class="text-center">Đã bán</th>
+                <th class="text-end">Doanh thu</th>
+                <th>Phân bổ theo chi nhánh</th>
+              </tr>
+            </thead>
+            <tbody id="topProductsBranchTableBody">
+              <tr><td colspan="4" class="text-center text-muted py-3">Đang tải dữ liệu...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="mt-3 p-3 rounded-3 small" id="insightTopProducts" style="background: #f8fafc; border-left: 3px solid #6366f1; color: #334155;">
+          Đang phân tích Top sản phẩm bán chạy...
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-5">
+      <div class="card border-0 shadow-sm rounded-4 p-4 h-100 bg-white d-flex flex-column">
+        <div class="mb-3">
+          <h6 class="fw-bold mb-0 text-dark fs-5">Cơ cấu Sản phẩm theo Danh mục</h6>
+          <small class="text-muted">Số lượng mẫu mã sản phẩm đang kinh doanh ở từng nhóm hàng</small>
+        </div>
+        <div style="height: 320px; position: relative;" class="w-100">
+          <canvas id="categoryPieChart"></canvas>
+        </div>
+        <div class="mt-auto pt-3">
+          <div class="p-3 rounded-3 small" id="insightCategory" style="background: #f8fafc; border-left: 3px solid #8b5cf6; color: #334155;">
+            Đang phân tích cơ cấu danh mục...
+          </div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- ROW 3: Customer Analytics (6) & Inventory Analytics (6) -->
+  <!-- ROW 4: Phân tích Khách hàng (6) & Phân tích Tồn kho (6) -->
   <div class="row g-3 mb-4">
-    <!-- Customer Analytics -->
     <div class="col-lg-6">
-      <div class="card border-0 shadow-sm rounded-4 p-4 h-100 bg-white border-top border-primary border-4">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-          <div class="d-flex align-items-center gap-2">
-            <i class="fa-solid fa-users text-primary fs-5"></i>
-            <h6 class="fw-bold mb-0 text-dark">Customer Analytics</h6>
+      <div class="card border-0 shadow-sm rounded-4 p-4 h-100 bg-white border-top border-primary border-4 d-flex flex-column">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <div>
+            <div class="d-flex align-items-center gap-2">
+              <i class="fa-solid fa-users text-primary fs-5"></i>
+              <h6 class="fw-bold mb-0 text-dark fs-6">Phân tích Khách hàng (HP Member)</h6>
+            </div>
+            <small class="text-muted">Phân loại nhóm khách hàng theo mức độ gắn bó và chi tiêu</small>
           </div>
           <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary fw-semibold" style="font-size: 12px;">Phân khúc</span>
         </div>
         <div class="row g-3">
           <div class="col-6">
             <div class="p-3 bg-light rounded-3">
-              <div class="text-muted small mb-1">Khách quay lại</div>
+              <div class="text-muted small mb-1">Khách quay lại (≥ 2 đơn)</div>
               <h5 class="fw-bold mb-0 text-dark" id="returningCustomers">0</h5>
             </div>
           </div>
           <div class="col-6">
             <div class="p-3 bg-light rounded-3">
-              <div class="text-muted small mb-1">Khách VIP</div>
+              <div class="text-muted small mb-1">Khách hàng VIP</div>
               <h5 class="fw-bold mb-0 text-dark" id="vipCustomers">0</h5>
             </div>
           </div>
           <div class="col-12 mt-2">
-            <div style="height: 220px; position: relative;" class="w-100">
+            <div style="height: 210px; position: relative;" class="w-100">
               <canvas id="customerChart"></canvas>
             </div>
           </div>
         </div>
+        <div class="mt-3 p-3 rounded-3 small" id="insightCustomer" style="background: #f8fafc; border-left: 3px solid #2563eb; color: #334155;">
+          Đang phân tích tệp khách hàng...
+        </div>
       </div>
     </div>
 
-    <!-- Inventory Analytics -->
     <div class="col-lg-6">
-      <div class="card border-0 shadow-sm rounded-4 p-4 h-100 bg-white border-top border-warning border-4">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-          <div class="d-flex align-items-center gap-2">
-            <i class="fa-solid fa-boxes-stacked text-warning fs-5"></i>
-            <h6 class="fw-bold mb-0 text-dark">Inventory Analytics</h6>
+      <div class="card border-0 shadow-sm rounded-4 p-4 h-100 bg-white border-top border-warning border-4 d-flex flex-column">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <div>
+            <div class="d-flex align-items-center gap-2">
+              <i class="fa-solid fa-boxes-stacked text-warning fs-5"></i>
+              <h6 class="fw-bold mb-0 text-dark fs-6">Phân tích Sức khỏe Tồn kho</h6>
+            </div>
+            <small class="text-muted">Cảnh báo sản phẩm sắp hết hàng, bán chậm để chủ động nhập/điều chuyển</small>
           </div>
-          <span class="badge rounded-pill bg-warning bg-opacity-10 text-warning fw-semibold" style="font-size: 12px;">Trạng thái kho</span>
+          <span class="badge rounded-pill bg-warning bg-opacity-10 text-warning fw-semibold" style="font-size: 12px;">Cảnh báo kho</span>
         </div>
         <div class="row g-3">
           <div class="col-4">
             <div class="p-3 bg-danger bg-opacity-10 text-danger rounded-3 text-center">
               <h5 class="fw-bold mb-0" id="lowStockCount">0</h5>
-              <div class="small fw-medium">Sắp hết</div>
+              <div class="small fw-medium">Sắp hết (&le; 5)</div>
             </div>
           </div>
           <div class="col-4">
@@ -235,14 +361,17 @@
           <div class="col-4">
             <div class="p-3 bg-success bg-opacity-10 text-success rounded-3 text-center">
               <h5 class="fw-bold mb-0" id="highStockCount">0</h5>
-              <div class="small fw-medium">Tồn nhiều</div>
+              <div class="small fw-medium">Tồn an toàn</div>
             </div>
           </div>
           <div class="col-12 mt-2">
-            <div style="height: 220px; position: relative;" class="w-100">
+            <div style="height: 210px; position: relative;" class="w-100">
               <canvas id="inventoryChart"></canvas>
             </div>
           </div>
+        </div>
+        <div class="mt-3 p-3 rounded-3 small" id="insightInventory" style="background: #f8fafc; border-left: 3px solid #f59e0b; color: #334155;">
+          Đang phân tích sức khỏe tồn kho...
         </div>
       </div>
     </div>

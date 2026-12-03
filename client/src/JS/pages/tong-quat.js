@@ -2,11 +2,18 @@ import axios from "axios";
 import Chart from "chart.js/auto";
 import { BASE_URL } from "/src/JS/common/header";
 
+let cachedTopProducts = [];
+let periodFilterInitialized = false;
+
 function getAuthHeaders() {
   let token = localStorage.getItem("token");
   if (!token) {
     try {
-      const user = JSON.parse(localStorage.getItem("user") || localStorage.getItem("hpstore_user") || "{}");
+      const user = JSON.parse(
+        localStorage.getItem("user") ||
+          localStorage.getItem("hpstore_user") ||
+          "{}",
+      );
       token = user?.token;
     } catch (e) {}
   }
@@ -15,31 +22,111 @@ function getAuthHeaders() {
 
 function getEnterpriseColors() {
   return [
-    "#3b82f6", // Blue
+    "#2563eb", // Blue Tech
+    "#10b981", // Emerald
     "#8b5cf6", // Purple
-    "#10b981", // Green
-    "#f59e0b", // Orange
-    "#6366f1", // Indigo
+    "#f59e0b", // Amber
+    "#0ea5e9", // Sky
     "#14b8a6", // Teal
-    "#ec4899", // Pink
-    "#f43f5e"  // Rose
+    "#6366f1", // Indigo
+    "#f43f5e", // Rose
   ];
 }
 
-// 1. Biểu đồ hình tròn: Phân bổ sản phẩm theo danh mục
+function formatVnd(val) {
+  return new Intl.NumberFormat("vi-VN", {
+    style: "currency",
+    currency: "VND",
+  }).format(Number(val) || 0);
+}
+
+function formatShortVnd(val) {
+  const n = Number(val) || 0;
+  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)} tỷ`;
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)} tr`;
+  if (n >= 1_000) return `${Math.round(n / 1_000)}K`;
+  return `${n}đ`;
+}
+
+function setInsight(id, html) {
+  const el = document.getElementById(id);
+  if (el) el.innerHTML = html;
+}
+
+function getSelectedPeriod() {
+  const now = new Date();
+  const yearEl = document.getElementById("statsYearFilter");
+  const monthEl = document.getElementById("statsMonthFilter");
+
+  if (!periodFilterInitialized && yearEl && monthEl) {
+    const curYear = now.getFullYear();
+    if (!Array.from(yearEl.options).some((o) => Number(o.value) === curYear)) {
+      const opt = document.createElement("option");
+      opt.value = String(curYear);
+      opt.text = `Năm ${curYear}`;
+      yearEl.prepend(opt);
+    }
+    yearEl.value = String(curYear);
+    monthEl.value = "0"; // Mặc định xem Cả năm (12 tháng) để thấy xu hướng tổng thể ngay, dễ bấm chọn từng tháng
+    periodFilterInitialized = true;
+  }
+
+  const year = parseInt(yearEl?.value || now.getFullYear(), 10);
+  const month = parseInt(monthEl?.value ?? "0", 10);
+  return { year, month };
+}
+
+function getBranchLabel(branch) {
+  const b = String(branch || "ALL").toUpperCase();
+  if (b === "KHO_CN1" || b === "CN_1") return "Chi nhánh 1: TP. Hồ Chí Minh";
+  if (b === "KHO_CN2" || b === "CN_2") return "Chi nhánh 2: Hà Nội";
+  if (b === "KHO_TONG" || b === "CN_CHINH") return "Kho Tổng Trung Tâm";
+  return "Toàn bộ 3 chi nhánh";
+}
+
+function updatePeriodSummaryBanner(branch, year, month) {
+  const summaryEl = document.getElementById("dashboardPeriodSummary");
+  const modeBadge = document.getElementById("revenueChartModeBadge");
+  const revTitle = document.getElementById("revenueChartTitle");
+  const ordTitle = document.getElementById("ordersChartTitle");
+
+  const periodText = month > 0 ? `Tháng ${month}/${year}` : `Cả năm ${year} (12 tháng)`;
+  if (summaryEl) {
+    summaryEl.innerHTML = `Đang xem: <strong class="text-primary">${periodText}</strong> · Phạm vi: <strong class="text-dark">${getBranchLabel(branch)}</strong>`;
+  }
+  if (modeBadge) {
+    modeBadge.innerText = month > 0 ? `Chi tiết từng ngày · T${month}/${year}` : `12 tháng · Năm ${year}`;
+  }
+  if (revTitle) {
+    revTitle.innerText =
+      month > 0
+        ? `Doanh thu & Lợi nhuận gộp theo ngày (Tháng ${month}/${year})`
+        : `Doanh thu & Lợi nhuận gộp theo từng tháng (Năm ${year})`;
+  }
+  if (ordTitle) {
+    ordTitle.innerText =
+      month > 0
+        ? `Cơ cấu đơn hàng theo ngày (Tháng ${month}/${year})`
+        : `Cơ cấu đơn hàng theo tháng (Năm ${year})`;
+  }
+}
+
+// 1. Biểu đồ Cơ cấu sản phẩm theo danh mục + Mô tả động
 async function renderCategoryChart(branch = "ALL") {
   try {
     const response = await axios.get(`${BASE_URL}/thongke/san-pham-danh-muc`, {
       params: { branch },
       ...getAuthHeaders(),
     });
-    const stats = response.data.data;
+    const stats = response.data?.data || [];
+    const sorted = [...stats].sort((a, b) => (parseInt(b.value) || 0) - (parseInt(a.value) || 0));
 
-    const labels = stats.map((item) => item.label || item.tendanhmuc);
-    const dataValues = stats.map((item) => parseInt(item.value) || 0);
+    const labels = sorted.map((item) => item.label || item.tendanhmuc);
+    const dataValues = sorted.map((item) => parseInt(item.value) || 0);
+    const totalModels = dataValues.reduce((a, b) => a + b, 0);
 
     const enterpriseColors = getEnterpriseColors();
-    const dynamicColors = stats.map((_, i) => enterpriseColors[i % enterpriseColors.length]);
+    const dynamicColors = sorted.map((_, i) => enterpriseColors[i % enterpriseColors.length]);
     const canvasElement = document.getElementById("categoryPieChart");
     if (!canvasElement) return;
 
@@ -50,60 +137,87 @@ async function renderCategoryChart(branch = "ALL") {
     new Chart(ctx, {
       type: "bar",
       data: {
-        labels: labels,
+        labels,
         datasets: [
           {
-            label: "Số lượng",
+            label: "Số mẫu sản phẩm",
             data: dataValues,
             backgroundColor: dynamicColors,
-            borderRadius: 4,
+            borderRadius: 6,
+            barThickness: 22,
           },
         ],
       },
       options: {
-        indexAxis: 'y',
+        indexAxis: "y",
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
           legend: { display: false },
           tooltip: {
-            backgroundColor: "rgba(26, 28, 46, 0.9)",
+            backgroundColor: "rgba(15, 23, 42, 0.94)",
             padding: 12,
             cornerRadius: 8,
-            titleFont: { size: 14, weight: "bold" },
-            bodyFont: { size: 13 },
+            callbacks: {
+              label: (context) => {
+                const val = context.parsed.x || 0;
+                const pct = totalModels > 0 ? ((val / totalModels) * 100).toFixed(1) : 0;
+                return ` ${val} mẫu sản phẩm (${pct}% danh mục)`;
+              },
+            },
           },
         },
         scales: {
-          x: { grid: { color: "#eef0f3", borderDash: [5, 5] } },
-          y: { grid: { display: false } }
-        }
+          x: {
+            beginAtZero: true,
+            ticks: { precision: 0, color: "#64748b" },
+            grid: { color: "#eef0f3", borderDash: [5, 5] },
+          },
+          y: { grid: { display: false }, ticks: { color: "#334155", font: { weight: "500" } } },
+        },
       },
     });
+
+    if (sorted.length > 0 && totalModels > 0) {
+      const topCat = sorted[0];
+      const topPct = (((parseInt(topCat.value) || 0) / totalModels) * 100).toFixed(1);
+      setInsight(
+        "insightCategory",
+        `<i class="fa-solid fa-circle-info text-primary me-1"></i><strong>Nhận xét:</strong> Hệ thống hiện có <strong>${totalModels} mẫu sản phẩm</strong> thuộc <strong>${sorted.length} danh mục</strong>. Nhóm chủ lực là <strong>${topCat.label}</strong> với <strong>${topCat.value} mẫu</strong> (chiếm <strong>${topPct}%</strong> cơ cấu sản phẩm).`,
+      );
+    } else {
+      setInsight(
+        "insightCategory",
+        `<i class="fa-solid fa-circle-info text-muted me-1"></i>Chưa có dữ liệu phân bổ danh mục tại phạm vi đang chọn.`,
+      );
+    }
   } catch (err) {
     console.error("Lỗi khi vẽ biểu đồ danh mục:", err);
   }
 }
 
-// 2. Biểu đồ Horizontal Bar: Top 5 sản phẩm bán chạy
-async function renderTopProductsChart(branch = "ALL") {
-  try {
-    const response = await axios.get(`${BASE_URL}/thongke/top-products`, {
-      params: { branch },
-      ...getAuthHeaders(),
-    });
-    const products = response.data.data.slice(0, 5);
+// 2. Biểu đồ & Bảng Top Sản phẩm bán chạy + Chi nhánh tiêu thụ
+function drawTopProductsFromCache() {
+  const mode = document.getElementById("topProductsFilter")?.value || "revenue";
+  const sorted = [...cachedTopProducts].sort((a, b) =>
+    mode === "quantity"
+      ? (Number(b.totalQty) || 0) - (Number(a.totalQty) || 0)
+      : (Number(b.totalRevenue) || 0) - (Number(a.totalRevenue) || 0),
+  );
+  const top5 = sorted.slice(0, 5);
 
-    const labels = products.map((item) => {
-        let label = item.label || item.tendanhmuc || "Sản phẩm";
-        if (label.length > 20) label = label.substring(0, 20) + '...';
-        return label;
-    });
-    const dataValues = products.map((item) => parseFloat(item.totalRevenue || item.totalrevenue) || 0);
+  const labels = top5.map((item) => {
+    const raw = item.label || "Sản phẩm";
+    return raw.length > 26 ? raw.substring(0, 26) + "..." : raw;
+  });
+  const dataValues = top5.map((item) =>
+    mode === "quantity"
+      ? Number(item.totalQty || 0)
+      : parseFloat(item.totalRevenue || 0),
+  );
 
-    const canvasElement = document.getElementById("topProductsChart");
-    if (!canvasElement) return;
-
+  const canvasElement = document.getElementById("topProductsChart");
+  if (canvasElement) {
     const ctx = canvasElement.getContext("2d");
     const existingChart = Chart.getChart(canvasElement);
     if (existingChart) existingChart.destroy();
@@ -111,61 +225,135 @@ async function renderTopProductsChart(branch = "ALL") {
     new Chart(ctx, {
       type: "bar",
       data: {
-        labels: labels,
+        labels,
         datasets: [
           {
-            label: "Doanh thu",
+            label: mode === "quantity" ? "Số lượng đã bán" : "Doanh thu",
             data: dataValues,
-            backgroundColor: "#2563eb",
-            borderRadius: 4,
-            barThickness: 20,
+            backgroundColor: mode === "quantity" ? "#10b981" : "#2563eb",
+            borderRadius: 6,
+            barThickness: 22,
           },
         ],
       },
       options: {
-        indexAxis: 'y',
+        indexAxis: "y",
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
           legend: { display: false },
           tooltip: {
-            backgroundColor: "rgba(26, 28, 46, 0.9)",
+            backgroundColor: "rgba(15, 23, 42, 0.94)",
+            padding: 12,
+            cornerRadius: 8,
             callbacks: {
-              label: function(context) {
-                return new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(context.parsed.x);
-              }
-            }
-          }
+              label: (context) => {
+                const item = top5[context.dataIndex];
+                if (!item) return "";
+                const revStr = formatVnd(item.totalRevenue);
+                return [
+                  ` Doanh thu: ${revStr}`,
+                  ` Đã bán: ${item.totalQty} sản phẩm`,
+                  ` Bán chạy nhất tại: ${item.topBranch || "Kho Tổng"}`,
+                ];
+              },
+            },
+          },
         },
         scales: {
-          x: { 
+          x: {
+            beginAtZero: true,
             grid: { color: "#eef0f3", borderDash: [5, 5] },
             ticks: {
-              callback: function(value) {
-                return value >= 1000000 ? (value / 1000000) + "M" : value;
-              }
-            }
+              color: "#64748b",
+              callback: (value) =>
+                mode === "quantity" ? `${value} SP` : formatShortVnd(value),
+            },
           },
-          y: { grid: { display: false } }
-        }
+          y: { grid: { display: false }, ticks: { color: "#334155", font: { weight: "500" } } },
+        },
       },
     });
+  }
+
+  // Render bảng chi tiết phân bổ bán chạy theo chi nhánh
+  const tbody = document.getElementById("topProductsBranchTableBody");
+  if (tbody) {
+    if (sorted.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted py-3">Chưa có đơn hàng hoàn tất trong kỳ đã chọn.</td></tr>`;
+    } else {
+      tbody.innerHTML = sorted
+        .slice(0, 6)
+        .map((item, idx) => {
+          const b = item.branchBreakdown || {};
+          const pills = [];
+          if ((b.KHO_CN1 || 0) > 0)
+            pills.push(
+              `<span class="badge bg-primary-subtle text-primary border border-primary-subtle me-1">TP.HCM: ${b.KHO_CN1}</span>`,
+            );
+          if ((b.KHO_CN2 || 0) > 0)
+            pills.push(
+              `<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle me-1">Hà Nội: ${b.KHO_CN2}</span>`,
+            );
+          if ((b.KHO_TONG || 0) > 0)
+            pills.push(
+              `<span class="badge bg-secondary-subtle text-dark border me-1">Kho Tổng: ${b.KHO_TONG}</span>`,
+            );
+          return `
+            <tr>
+              <td>
+                <div class="fw-semibold text-dark">${idx + 1}. ${item.label}</div>
+                <div class="text-muted" style="font-size: 11px;">${item.category || ""} · Mạnh nhất: <b class="text-primary">${item.topBranch || "Kho Tổng"}</b></div>
+              </td>
+              <td class="text-center fw-bold">${item.totalQty}</td>
+              <td class="text-end fw-semibold text-dark">${formatShortVnd(item.totalRevenue)}</td>
+              <td>${pills.join("") || '<span class="text-muted">—</span>'}</td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+  }
+
+  if (sorted.length > 0) {
+    const leader = sorted[0];
+    setInsight(
+      "insightTopProducts",
+      `<i class="fa-solid fa-trophy text-warning me-1"></i><strong>Nhận xét:</strong> Sản phẩm dẫn đầu là <strong>${leader.label}</strong> với <strong>${leader.totalQty} sản phẩm</strong> đã bán (doanh thu <strong>${formatVnd(leader.totalRevenue)}</strong>), tiêu thụ mạnh nhất tại <strong>${leader.topBranch || "Kho Tổng"}</strong>.`,
+    );
+  } else {
+    setInsight(
+      "insightTopProducts",
+      `<i class="fa-solid fa-circle-info text-muted me-1"></i>Chưa phát sinh sản phẩm bán hoàn tất trong kỳ này. Hãy thử chọn <strong>Cả năm</strong> hoặc tháng khác để xem dữ liệu.`,
+    );
+  }
+}
+
+async function renderTopProductsChart(branch = "ALL", year, month) {
+  try {
+    const response = await axios.get(`${BASE_URL}/thongke/top-products`, {
+      params: { branch, year, month },
+      ...getAuthHeaders(),
+    });
+    cachedTopProducts = response.data?.data || [];
+    drawTopProductsFromCache();
   } catch (err) {
     console.error("Lỗi vẽ biểu đồ Top Products:", err);
   }
 }
 
-// 3. GRAPH 1: Biểu đồ ĐƯỜNG - Doanh thu theo tháng
-async function renderMonthlyRevenueChart(branch = "ALL") {
+// 3. Biểu đồ KẾT HỢP (Cột Doanh thu + Đường Lợi nhuận gộp) theo Tháng hoặc Ngày
+async function renderMonthlyRevenueChart(branch = "ALL", year, month) {
   try {
     const response = await axios.get(`${BASE_URL}/thongke/monthly-revenue`, {
-      params: { branch },
+      params: { branch, year, month },
       ...getAuthHeaders(),
     });
-    const stats = response.data.data;
+    const stats = response.data?.data || [];
 
     const labels = stats.map((item) => item.label);
-    const dataValues = stats.map((item) => parseFloat(item.value) || 0);
+    const revValues = stats.map((item) => parseFloat(item.value || item.totalrevenue) || 0);
+    const profitValues = stats.map((item) => parseFloat(item.profit || item.totalprofit) || 0);
 
     const canvasElement = document.getElementById("monthlyRevenueChart");
     if (!canvasElement) return;
@@ -175,76 +363,124 @@ async function renderMonthlyRevenueChart(branch = "ALL") {
     if (existingChart) existingChart.destroy();
 
     new Chart(ctx, {
-      type: "line",
+      type: "bar",
       data: {
-        labels: labels,
+        labels,
         datasets: [
           {
-            label: "Doanh thu",
-            data: dataValues,
-            borderColor: "#3b82f6",
-            backgroundColor: "rgba(59, 130, 246, 0.04)",
-            borderWidth: 3,
-            tension: 0.4,
+            type: "bar",
+            label: "Doanh thu thực",
+            data: revValues,
+            backgroundColor: "rgba(37, 99, 235, 0.82)",
+            hoverBackgroundColor: "#1d4ed8",
+            borderRadius: 6,
+            maxBarThickness: 28,
+            order: 2,
+          },
+          {
+            type: "line",
+            label: "Lợi nhuận gộp",
+            data: profitValues,
+            borderColor: "#10b981",
+            backgroundColor: "rgba(16, 185, 129, 0.12)",
+            borderWidth: 2.5,
+            tension: 0.35,
             pointBackgroundColor: "#ffffff",
-            pointBorderColor: "#3b82f6",
+            pointBorderColor: "#10b981",
             pointBorderWidth: 2,
-            pointRadius: 5,
-            pointHoverRadius: 7,
+            pointRadius: 4,
+            pointHoverRadius: 6,
             fill: true,
+            order: 1,
           },
         ],
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
         scales: {
           y: {
             beginAtZero: true,
             grid: { color: "#eef0f3", drawBorder: false, borderDash: [5, 5] },
             ticks: {
-              font: { size: 12 },
+              font: { size: 11.5 },
               color: "#64748b",
-              callback: function (value) {
-                if (value === 0) return "0";
-                return value >= 1000000
-                  ? value / 1000000 + "M"
-                  : value.toLocaleString("vi-VN");
-              },
+              callback: (value) => (value === 0 ? "0" : formatShortVnd(value)),
             },
           },
           x: {
             grid: { display: false },
-            ticks: { font: { size: 12, weight: "500" }, color: "#64748b" },
+            ticks: { font: { size: 11.5, weight: "500" }, color: "#64748b" },
           },
         },
         plugins: {
           legend: {
             position: "bottom",
-            labels: { usePointStyle: true, pointStyle: "circle", padding: 20 },
+            labels: { usePointStyle: true, pointStyle: "circle", padding: 18 },
+          },
+          tooltip: {
+            backgroundColor: "rgba(15, 23, 42, 0.94)",
+            padding: 12,
+            cornerRadius: 8,
+            callbacks: {
+              label: (ctxItem) =>
+                ` ${ctxItem.dataset.label}: ${formatVnd(ctxItem.parsed.y)}`,
+              afterBody: (items) => {
+                const rev = items[0]?.parsed?.y || 0;
+                const prof = items[1]?.parsed?.y || 0;
+                if (rev > 0) {
+                  return ` Biên lợi nhuận gộp: ${((prof / rev) * 100).toFixed(1)}%`;
+                }
+                return "";
+              },
+            },
           },
         },
       },
     });
 
+    const totalRev = revValues.reduce((a, b) => a + b, 0);
+    const totalProf = profitValues.reduce((a, b) => a + b, 0);
+    let peakIdx = 0;
+    revValues.forEach((v, idx) => {
+      if (v > revValues[peakIdx]) peakIdx = idx;
+    });
+
+    if (totalRev > 0) {
+      const margin = ((totalProf / totalRev) * 100).toFixed(1);
+      const timeUnit = month > 0 ? "Ngày" : "Tháng";
+      setInsight(
+        "insightRevenue",
+        `<i class="fa-solid fa-lightbulb text-primary me-1"></i><strong>Phân tích:</strong> Tổng doanh thu kỳ chọn đạt <strong>${formatVnd(totalRev)}</strong>, lợi nhuận gộp <strong>${formatVnd(totalProf)}</strong> (biên lợi nhuận <strong>${margin}%</strong>). Đỉnh doanh thu rơi vào <strong>${timeUnit} ${labels[peakIdx]}</strong> đạt <strong>${formatVnd(revValues[peakIdx])}</strong>.`,
+      );
+    } else {
+      setInsight(
+        "insightRevenue",
+        `<i class="fa-solid fa-circle-info text-muted me-1"></i>Chưa có đơn hàng hoàn tất (Đã giao / Thành công) trong kỳ <strong>${month > 0 ? `Tháng ${month}/${year}` : `Năm ${year}`}</strong>.`,
+      );
+    }
+
     const skeleton = document.getElementById("skeletonRev");
     if (skeleton) skeleton.classList.add("d-none");
   } catch (err) {
-    console.error("Lỗi vẽ biểu đồ đường doanh thu tháng:", err);
+    console.error("Lỗi vẽ biểu đồ doanh thu:", err);
   }
 }
 
-// 4. GRAPH 2: Biểu đồ CỘT - Số lượng đơn hàng theo tháng
-async function renderMonthlyOrdersChart(branch = "ALL") {
+// 4. Biểu đồ CỘT CHỒNG (Stacked Bar) — Cơ cấu đơn hàng theo trạng thái
+async function renderMonthlyOrdersChart(branch = "ALL", year, month) {
   try {
     const response = await axios.get(`${BASE_URL}/thongke/monthly-orders`, {
-      params: { branch },
+      params: { branch, year, month },
       ...getAuthHeaders(),
     });
-    const stats = response.data.data;
+    const stats = response.data?.data || [];
 
     const labels = stats.map((item) => item.label);
-    const dataValues = stats.map((item) => parseInt(item.value) || 0);
+    const completedVals = stats.map((item) => parseInt(item.completed, 10) || 0);
+    const processingVals = stats.map((item) => parseInt(item.processing, 10) || 0);
+    const canceledVals = stats.map((item) => parseInt(item.canceled, 10) || 0);
 
     const canvasElement = document.getElementById("monthlyOrdersChart");
     if (!canvasElement) return;
@@ -256,14 +492,28 @@ async function renderMonthlyOrdersChart(branch = "ALL") {
     new Chart(ctx, {
       type: "bar",
       data: {
-        labels: labels,
+        labels,
         datasets: [
           {
-            label: "Số đơn",
-            data: dataValues,
-            backgroundColor: "#9333ea",
-            borderRadius: 5,
-            barThickness: 30,
+            label: "Hoàn thành",
+            data: completedVals,
+            backgroundColor: "#10b981",
+            borderRadius: 4,
+            maxBarThickness: 24,
+          },
+          {
+            label: "Đang xử lý / Giao",
+            data: processingVals,
+            backgroundColor: "#3b82f6",
+            borderRadius: 4,
+            maxBarThickness: 24,
+          },
+          {
+            label: "Đã hủy",
+            data: canceledVals,
+            backgroundColor: "#ef4444",
+            borderRadius: 4,
+            maxBarThickness: 24,
           },
         ],
       },
@@ -272,23 +522,49 @@ async function renderMonthlyOrdersChart(branch = "ALL") {
         maintainAspectRatio: false,
         scales: {
           y: {
+            stacked: true,
             beginAtZero: true,
+            ticks: { precision: 0, color: "#64748b" },
             grid: { drawBorder: false, color: "#f0f0f0" },
-            ticks: { color: "#64748b" },
           },
           x: {
+            stacked: true,
             grid: { display: false },
-            ticks: { color: "#64748b" },
+            ticks: { color: "#64748b", font: { size: 11 } },
           },
         },
         plugins: {
           legend: {
             position: "bottom",
-            labels: { usePointStyle: true, padding: 20 },
+            labels: { usePointStyle: true, padding: 14, font: { size: 11.5 } },
+          },
+          tooltip: {
+            backgroundColor: "rgba(15, 23, 42, 0.94)",
+            padding: 10,
+            cornerRadius: 8,
           },
         },
       },
     });
+
+    const sumComp = completedVals.reduce((a, b) => a + b, 0);
+    const sumProc = processingVals.reduce((a, b) => a + b, 0);
+    const sumCanc = canceledVals.reduce((a, b) => a + b, 0);
+    const sumAll = sumComp + sumProc + sumCanc;
+
+    if (sumAll > 0) {
+      const compPct = ((sumComp / sumAll) * 100).toFixed(1);
+      const cancPct = ((sumCanc / sumAll) * 100).toFixed(1);
+      setInsight(
+        "insightOrders",
+        `<i class="fa-solid fa-clipboard-check text-success me-1"></i><strong>Phân tích:</strong> Tổng <strong>${sumAll} đơn</strong> — <strong>${sumComp}</strong> hoàn thành (<strong>${compPct}%</strong>), <strong>${sumProc}</strong> đang xử lý, <strong>${sumCanc}</strong> đơn hủy (<strong>${cancPct}%</strong>).`,
+      );
+    } else {
+      setInsight(
+        "insightOrders",
+        `<i class="fa-solid fa-circle-info text-muted me-1"></i>Chưa có đơn hàng phát sinh trong kỳ đang xem.`,
+      );
+    }
 
     const skeleton = document.getElementById("skeletonOrd");
     if (skeleton) skeleton.classList.add("d-none");
@@ -297,7 +573,144 @@ async function renderMonthlyOrdersChart(branch = "ALL") {
   }
 }
 
-// 5. Phân tích khách hàng (Customer Analytics)
+// 5. MỚI: Hiệu suất & Sản phẩm bán chạy theo từng Chi nhánh
+async function renderBranchPerformance(year, month) {
+  try {
+    const response = await axios.get(`${BASE_URL}/thongke/branch-performance`, {
+      params: { year, month },
+      ...getAuthHeaders(),
+    });
+    const branches = response.data?.data || [];
+
+    const canvasElement = document.getElementById("branchComparisonChart");
+    if (canvasElement) {
+      const ctx = canvasElement.getContext("2d");
+      const existingChart = Chart.getChart(canvasElement);
+      if (existingChart) existingChart.destroy();
+
+      new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: branches.map((b) => b.shortName),
+          datasets: [
+            {
+              label: "Doanh thu",
+              data: branches.map((b) => Number(b.revenue || 0)),
+              backgroundColor: ["#2563eb", "#0ea5e9", "#64748b"],
+              borderRadius: 8,
+              barThickness: 32,
+            },
+          ],
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: "rgba(15, 23, 42, 0.94)",
+              padding: 12,
+              cornerRadius: 8,
+              callbacks: {
+                label: (ctxItem) => {
+                  const b = branches[ctxItem.dataIndex];
+                  return [
+                    ` Doanh thu: ${formatVnd(b?.revenue)}`,
+                    ` Tổng đơn: ${b?.orders || 0} đơn`,
+                  ];
+                },
+              },
+            },
+          },
+          scales: {
+            x: {
+              beginAtZero: true,
+              grid: { color: "#eef0f3", borderDash: [5, 5] },
+              ticks: {
+                color: "#64748b",
+                callback: (v) => (v === 0 ? "0" : formatShortVnd(v)),
+              },
+            },
+            y: { grid: { display: false }, ticks: { color: "#0f172a", font: { weight: "600" } } },
+          },
+        },
+      });
+    }
+
+    const totalAllRev = branches.reduce((s, b) => s + (Number(b.revenue) || 0), 0);
+    const cardsEl = document.getElementById("branchPerfCards");
+    if (cardsEl) {
+      const iconMap = {
+        KHO_CN1: { icon: "fa-building", color: "text-primary", bg: "bg-primary-subtle" },
+        KHO_CN2: { icon: "fa-landmark", color: "text-info", bg: "bg-info-subtle" },
+        KHO_TONG: { icon: "fa-warehouse", color: "text-secondary", bg: "bg-light" },
+      };
+      cardsEl.innerHTML = branches
+        .map((b) => {
+          const st = iconMap[b.code] || iconMap.KHO_TONG;
+          const share = totalAllRev > 0 ? ((b.revenue / totalAllRev) * 100).toFixed(1) : "0.0";
+          const topListHtml =
+            Array.isArray(b.topProducts) && b.topProducts.length > 0
+              ? b.topProducts
+                  .slice(0, 2)
+                  .map(
+                    (p, idx) =>
+                      `<div class="d-flex justify-content-between align-items-center text-truncate" style="font-size: 11.5px;">
+                         <span class="text-truncate me-1" title="${p.tensp}">${idx + 1}. ${p.tensp}</span>
+                         <span class="badge bg-success-subtle text-success rounded-pill flex-shrink-0">${p.qty} SP</span>
+                       </div>`,
+                  )
+                  .join("")
+              : `<div class="text-muted" style="font-size: 11.5px;">Chưa có đơn hoàn tất</div>`;
+
+          return `
+            <div class="col-md-4">
+              <div class="p-3 rounded-4 border h-100 d-flex flex-column justify-content-between" style="background: #f8fafc;">
+                <div>
+                  <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="fw-bold text-dark" style="font-size: 13px;">
+                      <i class="fa-solid ${st.icon} ${st.color} me-1"></i>${b.shortName}
+                    </span>
+                    <span class="badge bg-white text-primary border rounded-pill" style="font-size: 11px;">${share}%</span>
+                  </div>
+                  <div class="fs-5 fw-bold text-dark mb-1">${formatShortVnd(b.revenue)}</div>
+                  <div class="text-muted mb-2" style="font-size: 11.5px;">${b.orders} đơn hàng</div>
+                </div>
+                <div class="pt-2 border-top">
+                  <div class="text-muted fw-semibold mb-1" style="font-size: 11px;">BÁN CHẠY NHẤT TẠI ĐÂY:</div>
+                  ${topListHtml}
+                </div>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    const sortedBranches = [...branches].sort((a, b) => (b.revenue || 0) - (a.revenue || 0));
+    const best = sortedBranches[0];
+    if (best && totalAllRev > 0) {
+      const share = ((best.revenue / totalAllRev) * 100).toFixed(1);
+      const topProdNote = best.topProduct
+        ? ` Sản phẩm bán chạy nhất tại đây là <strong>${best.topProduct.tensp}</strong> (${best.topProduct.qty} chiếc).`
+        : "";
+      setInsight(
+        "insightBranches",
+        `<i class="fa-solid fa-ranking-star text-primary me-1"></i><strong>Nhận xét đa chi nhánh:</strong> <strong>${best.name}</strong> đang dẫn đầu với doanh thu <strong>${formatVnd(best.revenue)}</strong> (chiếm <strong>${share}%</strong> toàn hệ thống, ${best.orders} đơn).${topProdNote}`,
+      );
+    } else {
+      setInsight(
+        "insightBranches",
+        `<i class="fa-solid fa-circle-info text-muted me-1"></i>Chưa có doanh thu hoàn tất giữa các chi nhánh trong kỳ này. Hãy thử chọn <strong>Cả năm</strong> để xem tổng hợp.`,
+      );
+    }
+  } catch (err) {
+    console.error("Lỗi tải hiệu suất chi nhánh:", err);
+  }
+}
+
+// 6. Phân tích Khách hàng + Mô tả động
 async function renderCustomerAnalytics(branch = "ALL") {
   try {
     const response = await axios.get(`${BASE_URL}/thongke/customer-analytics`, {
@@ -327,11 +740,11 @@ async function renderCustomerAnalytics(branch = "ALL") {
     new Chart(ctx, {
       type: "doughnut",
       data: {
-        labels: labels,
+        labels,
         datasets: [
           {
             data: total === 0 ? [1] : dataValues,
-            backgroundColor: total === 0 ? ["#e2e8f0"] : ["#3b82f6", "#10b981", "#8b5cf6"],
+            backgroundColor: total === 0 ? ["#e2e8f0"] : ["#2563eb", "#10b981", "#8b5cf6"],
             borderWidth: 3,
             borderColor: "#ffffff",
           },
@@ -343,27 +756,37 @@ async function renderCustomerAnalytics(branch = "ALL") {
         plugins: {
           legend: {
             position: "right",
-            labels: {
-              boxWidth: 12,
-              padding: 16,
-              font: { size: 12, weight: "500" },
-            },
+            labels: { boxWidth: 12, padding: 14, font: { size: 12, weight: "500" } },
           },
           tooltip: {
-            backgroundColor: "rgba(26, 28, 46, 0.9)",
+            backgroundColor: "rgba(15, 23, 42, 0.94)",
             padding: 10,
             cornerRadius: 8,
+            callbacks: {
+              label: (c) => {
+                if (total === 0) return " Chưa có dữ liệu";
+                const pct = ((c.parsed / total) * 100).toFixed(1);
+                return ` ${c.label}: ${c.parsed} khách (${pct}%)`;
+              },
+            },
           },
         },
-        cutout: "65%",
+        cutout: "64%",
       },
     });
+
+    const retRate =
+      total > 0 ? (((data.khachQuayLai || 0) / total) * 100).toFixed(1) : "0.0";
+    setInsight(
+      "insightCustomer",
+      `<i class="fa-solid fa-user-check text-primary me-1"></i><strong>Nhận xét:</strong> Tỷ lệ khách quay lại đạt <strong>${retRate}%</strong> với <strong>${data.khachVIP || 0} khách VIP</strong>. Gợi ý: tung mã Voucher ưu đãi cho nhóm khách mua 1 lần để tăng tỷ lệ mua lại.`,
+    );
   } catch (err) {
     console.error("Lỗi vẽ biểu đồ Customer Analytics:", err);
   }
 }
 
-// 6. Phân tích kho hàng (Inventory Analytics)
+// 7. Phân tích Tồn kho + Mô tả cảnh báo hành động
 async function renderInventoryAnalytics(branch = "ALL") {
   try {
     const response = await axios.get(`${BASE_URL}/thongke/inventory-analytics`, {
@@ -395,7 +818,7 @@ async function renderInventoryAnalytics(branch = "ALL") {
     new Chart(ctx, {
       type: "doughnut",
       data: {
-        labels: labels,
+        labels,
         datasets: [
           {
             data: total === 0 ? [1] : dataValues,
@@ -411,21 +834,35 @@ async function renderInventoryAnalytics(branch = "ALL") {
         plugins: {
           legend: {
             position: "right",
-            labels: {
-              boxWidth: 12,
-              padding: 16,
-              font: { size: 12, weight: "500" },
-            },
+            labels: { boxWidth: 12, padding: 14, font: { size: 12, weight: "500" } },
           },
           tooltip: {
-            backgroundColor: "rgba(26, 28, 46, 0.9)",
+            backgroundColor: "rgba(15, 23, 42, 0.94)",
             padding: 10,
             cornerRadius: 8,
+            callbacks: {
+              label: (c) => {
+                if (total === 0) return " Chưa có dữ liệu";
+                const pct = ((c.parsed / total) * 100).toFixed(1);
+                return ` ${c.label}: ${c.parsed} mặt hàng (${pct}%)`;
+              },
+            },
           },
         },
-        cutout: "65%",
+        cutout: "64%",
       },
     });
+
+    const sapHet = Number(data.sapHet || 0);
+    const banCham = Number(data.banCham || 0);
+    const actionMsg =
+      sapHet > 0
+        ? `Cần ưu tiên nhập bổ sung hoặc điều chuyển kho cho <strong>${sapHet} mặt hàng sắp hết</strong>.`
+        : `Tồn kho đang ở mức ổn định, không có sản phẩm báo động hết hàng.`;
+    setInsight(
+      "insightInventory",
+      `<i class="fa-solid fa-triangle-exclamation text-warning me-1"></i><strong>Cảnh báo vận hành:</strong> ${actionMsg} Hiện có <strong>${banCham} sản phẩm bán chậm</strong> có thể chạy chương trình Voucher đẩy hàng.`,
+    );
   } catch (err) {
     console.error("Lỗi vẽ biểu đồ Inventory Analytics:", err);
   }
@@ -435,12 +872,11 @@ function updateBadgeTrend(badgeEl, trendTextEl, percentage) {
   if (!badgeEl || !trendTextEl) return;
 
   if (percentage >= 0) {
-    badgeEl.className =
-      "badge bg-success-light text-success rounded-pill px-3 py-2";
-    trendTextEl.innerHTML = `<i class="fa-solid fa-arrow-up me-1"></i> +${percentage}%`;
+    badgeEl.className = "badge bg-success-subtle text-success rounded-pill px-2 py-1";
+    trendTextEl.innerHTML = `<i class="fa-solid fa-arrow-up me-1"></i>+${percentage}%`;
   } else {
-    badgeEl.className = "badge bg-danger text-white rounded-pill px-3 py-2";
-    trendTextEl.innerHTML = `<i class="fa-solid fa-arrow-down me-1"></i> ${percentage}%`;
+    badgeEl.className = "badge bg-danger-subtle text-danger rounded-pill px-2 py-1";
+    trendTextEl.innerHTML = `<i class="fa-solid fa-arrow-down me-1"></i>${percentage}%`;
   }
 }
 
@@ -449,12 +885,8 @@ export function applyBranchPermissions() {
   let user = null;
   try {
     const userStr = localStorage.getItem("user") || localStorage.getItem("hpstore_user");
-    if (userStr) {
-      user = JSON.parse(userStr);
-    }
-  } catch (e) {
-    console.error("Lỗi parse thông tin user:", e);
-  }
+    if (userStr) user = JSON.parse(userStr);
+  } catch (e) {}
   if (!user) return;
 
   try {
@@ -464,7 +896,6 @@ export function applyBranchPermissions() {
     if (!branchSelect) return;
 
     if (role === "MANAGER" && branch) {
-      // Map mã chi nhánh sang option tương ứng
       const branchValue =
         branch === "CN_CHINH" ? "KHO_TONG" : branch === "CN_1" ? "KHO_CN1" : "KHO_CN2";
       branchSelect.value = branchValue;
@@ -479,7 +910,7 @@ export function applyBranchPermissions() {
   }
 }
 
-// Hàm khởi tạo tổng hợp toàn bộ Dashboard Admin
+// Hàm khởi tạo tổng hợp toàn bộ Dashboard Admin & Staff
 export async function initTongQuan() {
   applyBranchPermissions();
 
@@ -489,12 +920,10 @@ export async function initTongQuan() {
   if (skelOrd) skelOrd.classList.remove("d-none");
 
   const branchFilter = document.getElementById("branchFilter")?.value || "ALL";
-  const channelFilter = document.getElementById("channelFilter")?.value || "ALL";
-  const startDate = document.getElementById("startDate")?.value || "";
-  const endDate = document.getElementById("endDate")?.value || "";
-  const params = { branch: branchFilter, channel: channelFilter };
-  if (startDate) params.startDate = startDate;
-  if (endDate) params.endDate = endDate;
+  const { year, month } = getSelectedPeriod();
+  updatePeriodSummaryBanner(branchFilter, year, month);
+
+  const params = { branch: branchFilter, year, month };
 
   try {
     const resStats = await axios.get(`${BASE_URL}/thongke/overview`, {
@@ -513,37 +942,26 @@ export async function initTongQuan() {
     const customersEl = document.getElementById("totalCustomers");
     const profitEl = document.getElementById("totalProfit");
 
-    if (revenueEl) {
-      revenueEl.innerText = new Intl.NumberFormat("vi-VN", {
-        style: "currency",
-        currency: "VND",
-      }).format(parseFloat(doanhThuObj.ThangNay) || 0);
-    }
+    if (revenueEl) revenueEl.innerText = formatVnd(doanhThuObj.ThangNay);
 
     const revSubEl = document.getElementById("revenueSub");
     if (revSubEl) {
       const tamTinh = parseFloat(doanhThuObj.TamTinh) || 0;
       if (tamTinh > 0) {
-        revSubEl.innerHTML = `<span class="text-primary fw-medium"><i class="fa-solid fa-clock-rotate-left me-1"></i>+${new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(tamTinh)} tạm tính</span>`;
+        revSubEl.innerHTML = `<span class="text-primary fw-medium"><i class="fa-solid fa-clock-rotate-left me-1"></i>+${formatShortVnd(tamTinh)} đang chờ</span>`;
       } else {
         revSubEl.innerText = "";
       }
     }
-    if (ordersEl) ordersEl.innerText = donHangObj.ThangNay.toLocaleString("vi-VN");
-    if (customersEl) customersEl.innerText = khachHangObj.ThangNay.toLocaleString("vi-VN");
-    if (profitEl) {
-      profitEl.innerText = new Intl.NumberFormat("vi-VN", {
-        style: "currency",
-        currency: "VND",
-      }).format(parseFloat(loiNhuanObj.ThangNay) || 0);
-    }
+    if (ordersEl) ordersEl.innerText = (donHangObj.ThangNay || 0).toLocaleString("vi-VN");
+    if (customersEl) customersEl.innerText = (khachHangObj.ThangNay || 0).toLocaleString("vi-VN");
+    if (profitEl) profitEl.innerText = formatVnd(loiNhuanObj.ThangNay);
 
     const aovEl = document.getElementById("totalAOV");
     if (aovEl) {
       const rev = parseFloat(doanhThuObj.ThangNay) || 0;
       const ord = parseInt(donHangObj.ThangNay) || 0;
-      const aov = ord > 0 ? rev / ord : 0;
-      aovEl.innerText = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(aov);
+      aovEl.innerText = formatVnd(ord > 0 ? rev / ord : 0);
     }
 
     const inventoryEl = document.getElementById("totalInventory");
@@ -552,18 +970,13 @@ export async function initTongQuan() {
       const totalStock = typeof tonKhoObj === "object" ? tonKhoObj.SoLuongTon : tonKhoObj;
       const countSp = tonKhoObj?.SoSPConHang;
       inventoryEl.innerText = `${(parseInt(totalStock, 10) || 0).toLocaleString("vi-VN")} SP`;
-      
+
       const subEl = document.getElementById("inventorySub");
       if (subEl) {
-        if (branchFilter === "KHO_TONG" || branchFilter === "CN_CHINH") {
-          subEl.innerText = countSp !== undefined ? `${countSp} mặt hàng • Kho Tổng` : "Kho Tổng Trung Tâm";
-        } else if (branchFilter === "KHO_CN1" || branchFilter === "CN_1") {
-          subEl.innerText = countSp !== undefined ? `${countSp} mặt hàng • Kho CN 1` : "Kho Chi nhánh 1 (TP. HCM)";
-        } else if (branchFilter === "KHO_CN2" || branchFilter === "CN_2") {
-          subEl.innerText = countSp !== undefined ? `${countSp} mặt hàng • Kho CN 2` : "Kho Chi nhánh 2 (Hà Nội)";
-        } else {
-          subEl.innerText = countSp !== undefined ? `${countSp} mặt hàng • Toàn bộ 3 kho` : "Toàn bộ 3 kho";
-        }
+        subEl.innerText =
+          countSp !== undefined
+            ? `${countSp} mặt hàng · ${getBranchLabel(branchFilter)}`
+            : getBranchLabel(branchFilter);
       }
     }
 
@@ -590,9 +1003,10 @@ export async function initTongQuan() {
 
     await Promise.all([
       renderCategoryChart(branchFilter),
-      renderTopProductsChart(branchFilter),
-      renderMonthlyRevenueChart(branchFilter),
-      renderMonthlyOrdersChart(branchFilter),
+      renderTopProductsChart(branchFilter, year, month),
+      renderMonthlyRevenueChart(branchFilter, year, month),
+      renderMonthlyOrdersChart(branchFilter, year, month),
+      renderBranchPerformance(year, month),
       renderCustomerAnalytics(branchFilter),
       renderInventoryAnalytics(branchFilter),
     ]);
@@ -601,34 +1015,64 @@ export async function initTongQuan() {
   }
 }
 
-// Lắng nghe sự kiện click nút Cập nhật
-document.addEventListener("click", async function(e) {
+// Lắng nghe click nút Cập nhật & các nút chọn nhanh kỳ báo cáo
+document.addEventListener("click", async function (e) {
   const btn = e.target.closest("#btnUpdateDashboard");
   if (btn) {
     e.preventDefault();
     const originalHtml = btn.innerHTML;
     btn.innerHTML = `<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Đang tải...`;
     btn.disabled = true;
-
     try {
       await initTongQuan();
     } finally {
       btn.innerHTML = originalHtml;
       btn.disabled = false;
     }
+    return;
   }
-});
 
-// Lắng nghe sự kiện thay đổi chi nhánh hoặc khoảng ngày
-document.addEventListener("change", async function(e) {
-  if (e.target && (e.target.id === "branchFilter" || e.target.id === "channelFilter" || e.target.id === "startDate" || e.target.id === "endDate")) {
+  const now = new Date();
+  const yearEl = document.getElementById("statsYearFilter");
+  const monthEl = document.getElementById("statsMonthFilter");
+  if (e.target.closest("#btnQuickThisMonth") && yearEl && monthEl) {
+    yearEl.value = String(now.getFullYear());
+    monthEl.value = String(now.getMonth() + 1);
+    await initTongQuan();
+  } else if (e.target.closest("#btnQuickPrevMonth") && yearEl && monthEl) {
+    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    yearEl.value = String(prev.getFullYear());
+    monthEl.value = String(prev.getMonth() + 1);
+    await initTongQuan();
+  } else if (e.target.closest("#btnQuickFullYear") && yearEl && monthEl) {
+    yearEl.value = String(now.getFullYear());
+    monthEl.value = "0";
     await initTongQuan();
   }
 });
 
+// Lắng nghe thay đổi bộ lọc chi nhánh, tháng, năm & chế độ Top sản phẩm
+document.addEventListener("change", async function (e) {
+  const id = e.target?.id;
+  if (!id) return;
+  if (id === "topProductsFilter") {
+    drawTopProductsFromCache();
+    return;
+  }
+  if (
+    id === "branchFilter" ||
+    id === "channelFilter" ||
+    id === "startDate" ||
+    id === "endDate" ||
+    id === "statsMonthFilter" ||
+    id === "statsYearFilter"
+  ) {
+    await initTongQuan();
+  }
+});
 
-// ─── LẮNG NGHE SỰ KIỆN CLICK TRÊN CÁC THẺ KPI LIÊN KẾT (HÌNH 2) ───
-document.addEventListener("click", function(e) {
+// Click trên các thẻ KPI liên kết sang trang chi tiết
+document.addEventListener("click", function (e) {
   const kpiCard = e.target.closest(".kpi-card-interactive");
   if (!kpiCard) return;
 
@@ -636,14 +1080,18 @@ document.addEventListener("click", function(e) {
   const action = kpiCard.dataset.kpiAction;
 
   if (targetPage) {
-    const topMenuLink = document.querySelector(`.menu-page-link[data-page="${targetPage}"]`);
+    const topMenuLink = document.querySelector(
+      `.menu-page-link[data-page="${targetPage}"]`,
+    );
     if (topMenuLink) {
       topMenuLink.click();
     } else if (typeof window.switchPage === "function") {
       window.switchPage(targetPage);
     }
   } else if (action === "scroll-revenue") {
-    const chartSection = document.getElementById("monthlyRevenueChart") || document.getElementById("categoryPieChart");
+    const chartSection =
+      document.getElementById("monthlyRevenueChart") ||
+      document.getElementById("categoryPieChart");
     if (chartSection) {
       chartSection.scrollIntoView({ behavior: "smooth", block: "center" });
     }

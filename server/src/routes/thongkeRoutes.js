@@ -14,5 +14,6 @@ router.get("/monthly-orders", ThongKeController.getMonthlyStats);
 router.get("/monthly-revenue", ThongKeController.getMonthlyRevenue);
 router.get("/customer-analytics", ThongKeController.getCustomerAnalytics);
 router.get("/inventory-analytics", ThongKeController.getInventoryAnalytics);
+router.get("/branch-performance", ThongKeController.getBranchPerformance);
 
 module.exports = router;
