@@ -241,6 +241,16 @@ const paymentController = {
         [updatedNote, order.madonhang],
       );
 
+      // Đồng bộ trạng thái & mã giao dịch ngân hàng sang bảng thanhtoan
+      await client.query(
+        `UPDATE thanhtoan
+         SET trangthai = 'Đã thanh toán',
+             magiaodich = $1,
+             ngaythanhtoan = NOW()
+         WHERE madonhang = $2`,
+        [String(sepayTxId).slice(0, 50), order.madonhang],
+      );
+
       await client.query("COMMIT");
 
       // Gửi email tự động báo khách đơn hàng đã được xác nhận thanh toán

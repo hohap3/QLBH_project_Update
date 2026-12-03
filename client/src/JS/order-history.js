@@ -4,6 +4,7 @@ import {
   getActiveCartKey,
   syncAddCartItem,
 } from "/src/JS/common/cartSync";
+import { showQrPaymentModal } from "/src/JS/common/qrPaymentModal";
 import Swal from "sweetalert2";
 
 const DEFAULT_IMAGE = "/img/default.jpg";
@@ -302,6 +303,31 @@ function renderOrdersToUI(ordersList) {
         "vi-VN",
       );
 
+      const noteStr = String(order.ghichu || "");
+      const payMethod = String(order.phuongthucthanhtoan || "").toUpperCase();
+      const payStatus = String(order.trangthaithanhtoan || "").toLowerCase();
+      const isBankTransfer =
+        payMethod.includes("CHUYEN") || payMethod.includes("BANK") || payMethod.includes("QR");
+      const isQrPaid =
+        noteStr.includes("Đã thanh toán QR") || payStatus === "đã thanh toán";
+      const isUnderpaid = noteStr.includes("Cảnh báo CK thiếu");
+
+      let paymentPillHTML = "";
+      if (isQrPaid) {
+        paymentPillHTML = `<span class="badge rounded-pill fw-semibold" style="background:#ecfdf5; color:#047857; border:1px solid #6ee7b7; padding:6px 12px; font-size:0.78rem;"><i class="fa-solid fa-circle-check me-1"></i>Đã thanh toán QR</span>`;
+      } else if (isUnderpaid) {
+        paymentPillHTML = `<span class="badge rounded-pill fw-semibold" style="background:#fffbeb; color:#b45309; border:1px solid #fcd34d; padding:6px 12px; font-size:0.78rem;"><i class="fa-solid fa-triangle-exclamation me-1"></i>CK thiếu tiền</span>`;
+      } else if (isBankTransfer && order.trangthai === "Chờ xác nhận") {
+        paymentPillHTML = `<span class="badge rounded-pill fw-semibold" style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; padding:6px 12px; font-size:0.78rem;"><i class="fa-solid fa-qrcode me-1"></i>Chờ chuyển khoản QR</span>`;
+      }
+
+      const payQrAgainBtnHTML =
+        isBankTransfer && !isQrPaid && order.trangthai === "Chờ xác nhận"
+          ? `<button class="btn btn-primary px-3 fw-semibold" style="border-radius: 8px;" onclick="window.openQrPaymentModal('${order.madonhang}', ${Number(order.tongtien) || 0})">
+                <i class="fa-solid fa-qrcode me-1"></i> Quét QR thanh toán
+             </button>`
+          : "";
+
       const reorderBtnHTML =
         Array.isArray(order.sanpham) && order.sanpham.length > 0
           ? `<button class="btn btn-outline-danger px-3 fw-semibold" style="border-radius: 8px;" onclick="window.reorderOrder('${order.madonhang}')">
@@ -316,11 +342,12 @@ function renderOrdersToUI(ordersList) {
                     <span class="text-muted small d-block">MÃ ĐƠN HÀNG</span>
                     <h6 class="fw-bold text-primary mb-0">${order.madonhang}</h6>
                 </div>
-                <div class="d-flex align-items-center gap-3">
-                    <div class="text-md-end">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="text-md-end me-1">
                         <span class="text-muted small d-block">NGÀY ĐẶT</span>
                         <small class="fw-medium text-dark">${formatNgay}</small>
                     </div>
+                    ${paymentPillHTML}
                     ${statusBadgeHTML}
                 </div>
             </div>
@@ -339,6 +366,7 @@ function renderOrdersToUI(ordersList) {
                         <span class="fs-4 fw-bold text-danger">${totalAmountFormatted} đ</span>
                     </div>
                     <div class="d-flex align-items-center gap-2 flex-wrap">
+                        ${payQrAgainBtnHTML}
                         ${reorderBtnHTML}
                         ${actionButtonsHTML}
                     </div>
@@ -349,6 +377,23 @@ function renderOrdersToUI(ordersList) {
     })
     .join("");
 }
+
+// 🟢 MỞ LẠI MÃ QR THANH TOÁN CHO ĐƠN CHỜ CHUYỂN KHOẢN
+window.openQrPaymentModal = async function (maDonHang, tongTien) {
+  await showQrPaymentModal({
+    orderId: maDonHang,
+    amount: tongTien,
+    confirmButtonText: "Đã chuyển khoản · Cập nhật danh sách",
+    cancelButtonText: "Đóng",
+    onPaidSuccess: () => {
+      window.location.reload();
+    },
+    onConfirmManual: () => {
+      window.location.reload();
+    },
+    onCancel: () => {},
+  });
+};
 
 // 🟢 MUA LẠI 1-CLICK: Đổ toàn bộ sản phẩm còn hàng của đơn cũ vào Giỏ hàng (đồng bộ DB)
 window.reorderOrder = async function (maDonHang) {

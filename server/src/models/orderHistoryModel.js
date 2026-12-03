@@ -11,8 +11,18 @@ const OrderHistoryModel = {
           dh.ngaydat,
           dh.trangthai,
           dh.tongtien,
-          dh.ghichu
+          dh.ghichu,
+          tt.phuongthuc AS phuongthucthanhtoan,
+          tt.trangthai AS trangthaithanhtoan,
+          tt.magiaodich AS magiaodich
         FROM donhang dh
+        LEFT JOIN LATERAL (
+          SELECT phuongthuc, trangthai, magiaodich
+          FROM thanhtoan
+          WHERE madonhang = dh.madonhang
+          ORDER BY ngaythanhtoan DESC NULLS LAST
+          LIMIT 1
+        ) tt ON true
         WHERE dh.manguoidung = $1
         ORDER BY dh.ngaydat DESC
       `;

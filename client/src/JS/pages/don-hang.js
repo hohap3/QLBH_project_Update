@@ -237,6 +237,28 @@ export async function initOrderManager() {
             break;
         }
 
+        // Badge nhận diện thanh toán ngân hàng / QR / COD cho Admin
+        const noteText = String(order.ghichu || "");
+        const payMethod = String(order.phuongthucthanhtoan || "").toUpperCase();
+        const payStatus = String(order.trangthaithanhtoan || "").toLowerCase();
+        const isBankTransfer =
+          payMethod.includes("CHUYEN") || payMethod.includes("BANK") || payMethod.includes("QR");
+        const isQrPaid =
+          noteText.includes("Đã thanh toán QR") || payStatus === "đã thanh toán";
+        const isUnderpaid = noteText.includes("Cảnh báo CK thiếu");
+
+        let paymentBadgeHtml = "";
+        if (isQrPaid) {
+          const txTitle = order.magiaodich ? `Mã giao dịch: #${order.magiaodich}` : "Đã tự động xác nhận qua ngân hàng";
+          paymentBadgeHtml = `<div class="mt-1"><span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill" style="font-size:11px;" title="${txTitle}"><i class="fa-solid fa-circle-check me-1"></i>Đã thanh toán QR</span></div>`;
+        } else if (isUnderpaid) {
+          paymentBadgeHtml = `<div class="mt-1"><span class="badge bg-warning-subtle text-warning-emphasis border border-warning rounded-pill" style="font-size:11px;" title="${noteText.replace(/"/g, "&quot;")}"><i class="fa-solid fa-triangle-exclamation me-1"></i>CK thiếu tiền</span></div>`;
+        } else if (isBankTransfer && order.trangthai !== "Đã hủy") {
+          paymentBadgeHtml = `<div class="mt-1"><span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill" style="font-size:11px;"><i class="fa-solid fa-qrcode me-1"></i>Chờ CK QR</span></div>`;
+        } else if (payMethod === "COD") {
+          paymentBadgeHtml = `<div class="mt-1"><span class="badge bg-light text-secondary border rounded-pill" style="font-size:11px;"><i class="fa-solid fa-money-bill-wave me-1"></i>COD</span></div>`;
+        }
+
         return `
           <tr>
             <td class="text-center">${checkboxHtml}</td>
@@ -248,7 +270,7 @@ export async function initOrderManager() {
             <td class="text-muted">${orderDate}</td>
             <td>${order.soluongsanpham || 0} sản phẩm</td>
             <td class="fw-bold text-dark">${formattedTotal}</td>
-            <td class="align-middle">${statusBadge}</td>
+            <td class="align-middle">${statusBadge}${paymentBadgeHtml}</td>
             <td class="text-center">
               <div class="d-inline-flex align-items-center justify-content-center gap-1">
                 ${quickApproveBtn}
@@ -534,8 +556,17 @@ export async function initOrderManager() {
         else if (order.TrangThai === "Đã hủy") bClass = "badge-status badge-status-cancelled";
         modalTrangThaiEl.className = bClass;
       }
-      document.getElementById("modalGhiChu").innerText =
-        order.GhiChu || "Không có";
+      const modalGhiChuEl = document.getElementById("modalGhiChu");
+      if (modalGhiChuEl) {
+        const rawNote = order.GhiChu || "";
+        if (rawNote.includes("Đã thanh toán QR")) {
+          modalGhiChuEl.innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle me-1"><i class="fa-solid fa-circle-check me-1"></i>Đã nhận tiền QR</span><span>${rawNote}</span>`;
+        } else if (rawNote.includes("Cảnh báo CK thiếu")) {
+          modalGhiChuEl.innerHTML = `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning me-1"><i class="fa-solid fa-triangle-exclamation me-1"></i>CK thiếu tiền</span><span>${rawNote}</span>`;
+        } else {
+          modalGhiChuEl.innerText = rawNote || "Không có";
+        }
+      }
       document.getElementById("modalTongTien").innerText =
         new Intl.NumberFormat("vi-VN").format(order.TongTien) + "đ";
       document.getElementById("modalKhachHang").innerText =

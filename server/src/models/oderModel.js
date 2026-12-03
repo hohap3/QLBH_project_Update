@@ -33,8 +33,12 @@ const Order = {
           dh.ngaydat,
           dh.tongtien,
           dh.trangthai,
+          dh.ghichu,
           dh.makho,
           dh.machinhanh,
+          tt.phuongthuc AS phuongthucthanhtoan,
+          tt.trangthai AS trangthaithanhtoan,
+          tt.magiaodich AS magiaodich,
           (SELECT COUNT(*)::INT FROM chitiet_donhang ct WHERE ct.madonhang = dh.madonhang) AS soluongsanpham
         FROM donhang dh
         LEFT JOIN khachhang kh ON dh.makh = kh.makh
@@ -45,6 +49,13 @@ const Order = {
           WHERE madonhang = dh.madonhang
           LIMIT 1
         ) pgh ON true
+        LEFT JOIN LATERAL (
+          SELECT phuongthuc, trangthai, magiaodich
+          FROM thanhtoan
+          WHERE madonhang = dh.madonhang
+          ORDER BY ngaythanhtoan DESC NULLS LAST
+          LIMIT 1
+        ) tt ON true
         ${whereClause}
         ORDER BY dh.ngaydat DESC
         LIMIT $1 OFFSET $2
