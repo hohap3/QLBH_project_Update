@@ -1,4 +1,5 @@
 const WarehouseModel = require("../models/warehouseModel");
+const AuditLogModel = require("../models/auditLogModel");
 const crypto = require("crypto");
 
 const VALID_WAREHOUSES = ["KHO_TONG", "KHO_CN1", "KHO_CN2"];
@@ -427,6 +428,13 @@ class WarehouseController {
     try {
       const forceRebalance = Boolean(req.body?.forceRebalance);
       const result = await WarehouseModel.autoDistributeToBranches(forceRebalance);
+      void AuditLogModel.logAction({
+        req,
+        phanHe: "KHO_HANG",
+        hanhDong: "PHAN_BO_CHI_NHANH",
+        doiTuong: `${result.distributedCount} SP`,
+        moTa: `Phân bổ tồn kho ra 3 chi nhánh (${result.distributedCount} SP): Kho Tổng=${result.totals?.KHO_TONG || 0}, TP.HCM=${result.totals?.KHO_CN1 || 0}, Hà Nội=${result.totals?.KHO_CN2 || 0}.`,
+      });
       res.status(200).json({
         success: true,
         message:

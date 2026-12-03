@@ -1,6 +1,7 @@
 // controllers/paymentController.js
 const crypto = require("crypto");
 const { poolPromise } = require("../config/database");
+const AuditLogModel = require("../models/auditLogModel");
 const { sendOrderStatusUpdatedEmail } = require("../utils/orderEmailHelper");
 
 function safeCompareSecret(provided, expected) {
@@ -255,6 +256,14 @@ const paymentController = {
 
       // Gửi email tự động báo khách đơn hàng đã được xác nhận thanh toán
       void sendOrderStatusUpdatedEmail(order.madonhang, "Đang xử lý");
+      void AuditLogModel.logAction({
+        req,
+        phanHe: "THANH_TOAN",
+        hanhDong: "QR_TU_DONG",
+        doiTuong: order.madonhang,
+        nguoiThucHien: "SePay Webhook (MB Bank)",
+        moTa: `Xác nhận thanh toán QR tự động cho đơn ${order.madonhang}: ${transferAmount.toLocaleString("vi-VN")}đ (GD #${sepayTxId}).`,
+      });
 
       console.log(
         `✅ SePay Webhook: Đơn ${order.madonhang} đã thanh toán tự động ${transferAmount.toLocaleString("vi-VN")}đ (GD #${sepayTxId})`,

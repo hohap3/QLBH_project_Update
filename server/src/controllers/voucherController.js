@@ -1,5 +1,6 @@
 // controllers/voucherController.js
 const VoucherModel = require("../models/voucherModel");
+const AuditLogModel = require("../models/auditLogModel");
 
 const voucherController = {
   getAll: async (req, res) => {
@@ -47,6 +48,13 @@ const voucherController = {
   create: async (req, res) => {
     try {
       const created = await VoucherModel.create(req.body || {});
+      void AuditLogModel.logAction({
+        req,
+        phanHe: "KHUYEN_MAI",
+        hanhDong: "TAO_VOUCHER",
+        doiTuong: created.mavoucher,
+        moTa: `Tạo mã giảm giá ${created.mavoucher} (${created.tenvoucher}).`,
+      });
       res.status(201).json({
         success: true,
         message: `Đã tạo mã giảm giá ${created.mavoucher} thành công!`,
@@ -69,6 +77,13 @@ const voucherController = {
   update: async (req, res) => {
     try {
       const updated = await VoucherModel.update(req.params.code, req.body || {});
+      void AuditLogModel.logAction({
+        req,
+        phanHe: "KHUYEN_MAI",
+        hanhDong: "SUA_VOUCHER",
+        doiTuong: updated.mavoucher,
+        moTa: `Cập nhật mã giảm giá ${updated.mavoucher} (trạng thái: ${updated.trangthai ? "Đang bật" : "Đã tắt"}).`,
+      });
       res.status(200).json({
         success: true,
         message: `Đã cập nhật mã ${updated.mavoucher}!`,
@@ -88,6 +103,13 @@ const voucherController = {
       if (!ok) {
         return res.status(404).json({ success: false, message: "Không tìm thấy mã voucher." });
       }
+      void AuditLogModel.logAction({
+        req,
+        phanHe: "KHUYEN_MAI",
+        hanhDong: "XOA_VOUCHER",
+        doiTuong: req.params.code,
+        moTa: `Xóa mã giảm giá ${req.params.code}.`,
+      });
       res.status(200).json({ success: true, message: "Đã xóa mã giảm giá thành công!" });
     } catch (error) {
       res.status(500).json({ success: false, message: "Không thể xóa mã giảm giá." });

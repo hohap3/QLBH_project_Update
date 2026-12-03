@@ -1,0 +1,83 @@
+<div class="container-fluid px-3 px-md-4 py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+      <h4 class="fw-bold text-dark mb-1">
+        <i class="fa-solid fa-shield-halved text-primary me-2"></i>Nhật ký Hoạt động Hệ thống (Audit Log)
+      </h4>
+      <small class="text-muted">
+        Theo dõi toàn bộ lịch sử thao tác quản trị (duyệt/hủy đơn, sản phẩm, kho hàng, voucher, thanh toán QR). Lưu trữ tiêu chuẩn 90 ngày.
+      </small>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <button type="button" class="btn btn-outline-success btn-sm fw-semibold px-3 rounded-3" id="btnExportAuditExcel">
+        <i class="fa-solid fa-file-excel me-1"></i>Xuất Excel nhật ký
+      </button>
+      <button type="button" class="btn btn-outline-danger btn-sm fw-semibold px-3 rounded-3" id="btnCleanupAuditLogs">
+        <i class="fa-solid fa-broom me-1"></i>Dọn log cũ (&gt; 90 ngày)
+      </button>
+    </div>
+  </div>
+
+  <!-- Bộ lọc -->
+  <div class="card border-0 shadow-sm rounded-4 p-3 mb-4 bg-white">
+    <div class="row g-2 align-items-center">
+      <div class="col-md-5">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text bg-white border-end-0 text-muted">
+            <i class="fa-solid fa-magnifying-glass"></i>
+          </span>
+          <input
+            type="text"
+            class="form-control border-start-0 ps-0 shadow-none"
+            id="auditSearchInput"
+            placeholder="Tìm theo người thao tác, mã đơn, mã SP, nội dung..."
+          />
+        </div>
+      </div>
+      <div class="col-md-4">
+        <select id="auditModuleFilter" class="form-select form-select-sm shadow-none">
+          <option value="ALL">Tất cả phân hệ</option>
+          <option value="DON_HANG">Đơn hàng</option>
+          <option value="THANH_TOAN">Thanh toán QR</option>
+          <option value="SAN_PHAM">Sản phẩm</option>
+          <option value="KHO_HANG">Kho hàng &amp; Chi nhánh</option>
+          <option value="KHUYEN_MAI">Khuyến mãi / Voucher</option>
+          <option value="HE_THONG">Hệ thống</option>
+        </select>
+      </div>
+      <div class="col-md-3 d-flex justify-content-md-end gap-2">
+        <button type="button" class="btn btn-sm btn-primary px-3 fw-semibold" id="btnRefreshAuditLogs">
+          <i class="fa-solid fa-arrows-rotate me-1"></i>Làm mới
+        </button>
+        <span class="badge bg-light text-dark border d-inline-flex align-items-center px-3" id="auditTotalBadge">0 bản ghi</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bảng nhật ký -->
+  <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0" style="font-size: 13.5px;">
+        <thead class="table-light">
+          <tr>
+            <th class="ps-3" width="165">Thời gian</th>
+            <th width="180">Người thực hiện</th>
+            <th width="135">Phân hệ</th>
+            <th width="150">Hành động</th>
+            <th width="135">Đối tượng</th>
+            <th>Mô tả chi tiết</th>
+            <th class="pe-3 text-end" width="115">IP</th>
+          </tr>
+        </thead>
+        <tbody id="auditLogTableBody">
+          <tr>
+            <td colspan="7" class="text-center py-4 text-muted">
+              <div class="spinner-border spinner-border-sm text-primary me-2"></div>Đang tải nhật ký hệ thống...
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div id="auditLogPagination" class="d-flex justify-content-center py-3 border-top bg-white"></div>
+  </div>
+</div>

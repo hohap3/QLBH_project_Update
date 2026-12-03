@@ -1,4 +1,5 @@
 const productModel = require("../models/productManagerModel");
+const AuditLogModel = require("../models/auditLogModel");
 const XLSX = require("xlsx");
 
 const DEFAULT_ANGLE_LABELS = [
@@ -129,6 +130,13 @@ const productManagerController = {
       }
 
       await productModel.createProduct(productData);
+      void AuditLogModel.logAction({
+        req,
+        phanHe: "SAN_PHAM",
+        hanhDong: "THEM_SAN_PHAM",
+        doiTuong: productData.MaSP,
+        moTa: `Thêm sản phẩm mới ${productData.MaSP} - ${productData.TenSP} (giá bán: ${Number(productData.GiaBan || 0).toLocaleString("vi-VN")}đ).`,
+      });
       res.status(201).json({ message: "Thêm sản phẩm thành công" });
     } catch (error) {
       console.error("Lỗi thêm SP:", error.message);
@@ -168,6 +176,13 @@ const productManagerController = {
       };
 
       await productModel.updateProduct(id, updateData);
+      void AuditLogModel.logAction({
+        req,
+        phanHe: "SAN_PHAM",
+        hanhDong: "SUA_SAN_PHAM",
+        doiTuong: id,
+        moTa: `Cập nhật thông tin/giá sản phẩm ${id} (${updateData.TenSP || ""}).`,
+      });
       res.status(200).json({ message: "Cập nhật sản phẩm thành công" });
     } catch (error) {
       console.error("🔥 Lỗi chi tiết tại editProduct Controller:", error);
@@ -209,6 +224,13 @@ const productManagerController = {
     try {
       const { id } = req.params;
       await productModel.deleteProduct(id);
+      void AuditLogModel.logAction({
+        req,
+        phanHe: "SAN_PHAM",
+        hanhDong: "XOA_SAN_PHAM",
+        doiTuong: id,
+        moTa: `Xóa sản phẩm ${id} khỏi hệ thống.`,
+      });
       res.status(200).json({ message: "Xóa sản phẩm thành công" });
     } catch (error) {
       console.error("Lỗi xóa SP:", error.message);

@@ -3,6 +3,10 @@ import Chart from "chart.js/auto";
 import { BASE_URL } from "/src/JS/common/header";
 
 let cachedTopProducts = [];
+let cachedOverviewStats = null;
+let cachedRevenueSeries = [];
+let cachedOrderSeries = [];
+let cachedBranchPerf = [];
 let periodFilterInitialized = false;
 
 function getAuthHeaders() {
@@ -350,6 +354,7 @@ async function renderMonthlyRevenueChart(branch = "ALL", year, month) {
       ...getAuthHeaders(),
     });
     const stats = response.data?.data || [];
+    cachedRevenueSeries = stats;
 
     const labels = stats.map((item) => item.label);
     const revValues = stats.map((item) => parseFloat(item.value || item.totalrevenue) || 0);
@@ -476,6 +481,7 @@ async function renderMonthlyOrdersChart(branch = "ALL", year, month) {
       ...getAuthHeaders(),
     });
     const stats = response.data?.data || [];
+    cachedOrderSeries = stats;
 
     const labels = stats.map((item) => item.label);
     const completedVals = stats.map((item) => parseInt(item.completed, 10) || 0);
@@ -581,6 +587,7 @@ async function renderBranchPerformance(year, month) {
       ...getAuthHeaders(),
     });
     const branches = response.data?.data || [];
+    cachedBranchPerf = branches;
 
     const canvasElement = document.getElementById("branchComparisonChart");
     if (canvasElement) {
@@ -931,6 +938,7 @@ export async function initTongQuan() {
       ...getAuthHeaders(),
     });
     const stats = resStats.data.data;
+    cachedOverviewStats = stats;
 
     const doanhThuObj = stats.DoanhThu || { ThangNay: 0, PhanTram: 0 };
     const donHangObj = stats.TongDonHang || { ThangNay: 0, PhanTram: 0 };
@@ -1035,6 +1043,11 @@ document.addEventListener("click", async function (e) {
   const now = new Date();
   const yearEl = document.getElementById("statsYearFilter");
   const monthEl = document.getElementById("statsMonthFilter");
+  if (e.target.closest("#btnExportDashboardExcel")) {
+    e.preventDefault();
+    await exportDashboardExcel();
+    return;
+  }
   if (e.target.closest("#btnQuickThisMonth") && yearEl && monthEl) {
     yearEl.value = String(now.getFullYear());
     monthEl.value = String(now.getMonth() + 1);
@@ -1097,3 +1110,172 @@ document.addEventListener("click", function (e) {
     }
   }
 });
+
+// 🟢 XUẤT BÁO CÁO KINH DOANH EXCEL (.XLSX) 4 SHEET CHUYÊN NGHIỆP
+async function exportDashboardExcel() {
+  const btn = document.getElementById("btnExportDashboardExcel");
+  const origHtml = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Đang xuất...`;
+  }
+
+  try {
+    const ExcelJSModule = await import("exceljs/dist/exceljs.min.js");
+    const ExcelJS = ExcelJSModule.default || ExcelJSModule;
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = "HP STORE Analytics";
+    workbook.created = new Date();
+
+    const branchFilter = document.getElementById("branchFilter")?.value || "ALL";
+    const { year, month } = getSelectedPeriod();
+    const periodLabel = month > 0 ? `Tháng ${month}/${year}` : `Cả năm ${year}`;
+    const branchLabel = getBranchLabel(branchFilter);
+
+    const styleHeaderRow = (sheet) => {
+      const headerRow = sheet.getRow(1);
+      headerRow.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 11 };
+      headerRow.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: "FF0F172A" },
+      };
+      headerRow.alignment = { vertical: "middle", horizontal: "center" };
+      headerRow.height = 24;
+    };
+
+    // SHEET 1: TỔNG QUAN KPI
+    const s1 = workbook.addWorksheet("TongQuan_KPI");
+    s1.columns = [
+      { header: "Chỉ tiêu", key: "metric", width: 32 },
+      { header: "Giá trị kỳ này", key: "current", width: 24 },
+      { header: "Kỳ trước", key: "prev", width: 22 },
+      { header: "Tăng trưởng (%)", key: "growth", width: 18 },
+      { header: "Ghi chú", key: "note", width: 34 },
+    ];
+    styleHeaderRow(s1);
+
+    const st = cachedOverviewStats || {};
+    const dt = st.DoanhThu || {};
+    const dh = st.TongDonHang || {};
+    const kh = st.TongKhachHang || {};
+    const ln = st.LoiNhuanGop || {};
+    const tk = st.TongTonKho || {};
+    const aov =
+      Number(dh.ThangNay || 0) > 0
+        ? Math.round(Number(dt.ThangNay || 0) / Number(dh.ThangNay || 1))
+        : 0;
+
+    s1.addRows([
+      { metric: "Kỳ báo cáo", current: periodLabel, prev: "-", growth: "-", note: `Phạm vi: ${branchLabel}` },
+      { metric: "Doanh thu thực tế (VNĐ)", current: Number(dt.ThangNay || 0), prev: Number(dt.ThangTruoc || 0), growth: `${dt.PhanTram ?? 0}%`, note: `Tạm tính đang chờ: ${formatVnd(dt.TamTinh || 0)}` },
+      { metric: "Lợi nhuận gộp (VNĐ)", current: Number(ln.ThangNay || 0), prev: Number(ln.ThangTruoc || 0), growth: `${ln.PhanTram ?? 0}%`, note: Number(dt.ThangNay) > 0 ? `Biên LN: ${((Number(ln.ThangNay || 0) / Number(dt.ThangNay)) * 100).toFixed(1)}%` : "-" },
+      { metric: "Tổng đơn hàng", current: Number(dh.ThangNay || 0), prev: Number(dh.ThangTruoc || 0), growth: `${dh.PhanTram ?? 0}%`, note: "Không tính đơn đã hủy" },
+      { metric: "Khách hàng phát sinh", current: Number(kh.ThangNay || 0), prev: Number(kh.ThangTruoc || 0), growth: `${kh.PhanTram ?? 0}%`, note: "Khách đặt đơn trong kỳ" },
+      { metric: "Giá trị TB / Đơn (AOV)", current: aov, prev: "-", growth: "-", note: "Doanh thu / Tổng đơn" },
+      { metric: "Tổng tồn kho thực tế (SP)", current: Number(tk.SoLuongTon || 0), prev: "-", growth: "-", note: `${tk.SoSPConHang || 0} mặt hàng còn hàng` },
+    ]);
+
+    // SHEET 2: DOANH THU, LỢI NHUẬN & ĐƠN HÀNG THEO THỜI GIAN
+    const s2 = workbook.addWorksheet("DoanhThu_LoiNhuan");
+    s2.columns = [
+      { header: month > 0 ? "Ngày" : "Tháng", key: "label", width: 14 },
+      { header: "Doanh thu (VNĐ)", key: "revenue", width: 22 },
+      { header: "Lợi nhuận gộp (VNĐ)", key: "profit", width: 22 },
+      { header: "Biên LN (%)", key: "margin", width: 14 },
+      { header: "Đơn hoàn thành", key: "completed", width: 16 },
+      { header: "Đơn đang xử lý", key: "processing", width: 16 },
+      { header: "Đơn đã hủy", key: "canceled", width: 14 },
+    ];
+    styleHeaderRow(s2);
+
+    cachedRevenueSeries.forEach((item, idx) => {
+      const ord = cachedOrderSeries[idx] || {};
+      const rev = Number(item.value || item.totalrevenue || 0);
+      const prof = Number(item.profit || item.totalprofit || 0);
+      s2.addRow({
+        label: item.label,
+        revenue: rev,
+        profit: prof,
+        margin: rev > 0 ? `${((prof / rev) * 100).toFixed(1)}%` : "0%",
+        completed: Number(ord.completed || 0),
+        processing: Number(ord.processing || 0),
+        canceled: Number(ord.canceled || 0),
+      });
+    });
+
+    // SHEET 3: HIỆU SUẤT 3 CHI NHÁNH
+    const s3 = workbook.addWorksheet("HieuSuat_ChiNhanh");
+    s3.columns = [
+      { header: "Mã kho", key: "code", width: 14 },
+      { header: "Tên chi nhánh", key: "name", width: 30 },
+      { header: "Số đơn hàng", key: "orders", width: 16 },
+      { header: "Doanh thu (VNĐ)", key: "revenue", width: 22 },
+      { header: "Sản phẩm bán chạy #1", key: "topProd", width: 34 },
+      { header: "SL bán SP #1", key: "topQty", width: 16 },
+    ];
+    styleHeaderRow(s3);
+
+    cachedBranchPerf.forEach((b) => {
+      s3.addRow({
+        code: b.code,
+        name: b.name,
+        orders: Number(b.orders || 0),
+        revenue: Number(b.revenue || 0),
+        topProd: b.topProduct?.tensp || "Chưa có",
+        topQty: Number(b.topProduct?.qty || 0),
+      });
+    });
+
+    // SHEET 4: TOP SẢN PHẨM BÁN CHẠY THEO CHI NHÁNH
+    const s4 = workbook.addWorksheet("Top_SanPham");
+    s4.columns = [
+      { header: "STT", key: "stt", width: 8 },
+      { header: "Tên sản phẩm", key: "name", width: 34 },
+      { header: "Danh mục", key: "cat", width: 20 },
+      { header: "Tổng đã bán", key: "qty", width: 14 },
+      { header: "Doanh thu (VNĐ)", key: "rev", width: 22 },
+      { header: "Bán tại TP.HCM", key: "cn1", width: 16 },
+      { header: "Bán tại Hà Nội", key: "cn2", width: 16 },
+      { header: "Bán tại Kho Tổng", key: "tong", width: 18 },
+      { header: "Chi nhánh mạnh nhất", key: "topBranch", width: 22 },
+    ];
+    styleHeaderRow(s4);
+
+    cachedTopProducts.forEach((p, idx) => {
+      const bb = p.branchBreakdown || {};
+      s4.addRow({
+        stt: idx + 1,
+        name: p.label,
+        cat: p.category || "",
+        qty: Number(p.totalQty || 0),
+        rev: Number(p.totalRevenue || 0),
+        cn1: Number(bb.KHO_CN1 || 0),
+        cn2: Number(bb.KHO_CN2 || 0),
+        tong: Number(bb.KHO_TONG || 0),
+        topBranch: p.topBranch || "Kho Tổng",
+      });
+    });
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const suffix = month > 0 ? `T${String(month).padStart(2, "0")}_${year}` : `Nam_${year}`;
+    a.href = url;
+    a.download = `BaoCao_HPSTORE_${suffix}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    console.error("Lỗi xuất báo cáo Excel Dashboard:", err);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
+  }
+}

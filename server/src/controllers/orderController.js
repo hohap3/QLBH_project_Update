@@ -1,4 +1,5 @@
 const Order = require("../models/oderModel");
+const AuditLogModel = require("../models/auditLogModel");
 const { sendOrderStatusEmail } = require("../utils/orderEmailHelper");
 
 const orderController = {
@@ -106,6 +107,13 @@ const orderController = {
 
       // Gửi email thông báo cho khách ở các mốc quan trọng (Đang giao / Thành công / Đã hủy)
       void sendOrderStatusEmail(id, TrangThai);
+      void AuditLogModel.logAction({
+        req,
+        phanHe: "DON_HANG",
+        hanhDong: "CAP_NHAT_TRANG_THAI",
+        doiTuong: id,
+        moTa: `Cập nhật đơn hàng ${id} sang trạng thái "${TrangThai}".`,
+      });
 
       res
         .status(200)
@@ -175,6 +183,13 @@ const orderController = {
 
       // Gửi email xác nhận hủy đơn chạy nền
       void sendOrderStatusEmail(madonhang, "Đã hủy");
+      void AuditLogModel.logAction({
+        req,
+        phanHe: "DON_HANG",
+        hanhDong: "HUY_DON",
+        doiTuong: madonhang,
+        moTa: `Hủy đơn hàng ${madonhang} và hoàn tồn kho tự động.`,
+      });
 
       return res.status(200).json({
         success: true,
@@ -216,6 +231,13 @@ const orderController = {
       // Gửi email thông báo chạy nền cho các đơn vừa chuyển sang Đang giao / Thành công / Đã hủy
       orderIds.forEach((oid) => {
         void sendOrderStatusEmail(oid);
+      });
+      void AuditLogModel.logAction({
+        req,
+        phanHe: "DON_HANG",
+        hanhDong: actionType === "CANCEL" ? "HUY_HANG_LOAT" : "DUYET_HANG_LOAT",
+        doiTuong: `${orderIds.length} đơn`,
+        moTa: `${actionType === "CANCEL" ? "Hủy" : "Duyệt"} hàng loạt ${orderIds.length} đơn hàng (${orderIds.slice(0, 5).join(", ")}${orderIds.length > 5 ? "..." : ""}).`,
       });
 
       return res.status(200).json({
