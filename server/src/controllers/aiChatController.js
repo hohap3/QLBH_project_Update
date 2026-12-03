@@ -3,6 +3,36 @@ const jwt = require("jsonwebtoken");
 const { poolPromise } = require("../config/database");
 const VoucherModel = require("../models/voucherModel");
 
+let lastGeminiStatus = { ok: null, model: null, error: null, at: null };
+
+function findMentionedProductFromHistory(allProducts, history = []) {
+  if (!Array.isArray(history) || history.length === 0) return null;
+  // Quét từ tin nhắn gần nhất trở về trước để tìm tên sản phẩm bot hoặc khách vừa nhắc
+  for (let i = history.length - 1; i >= 0; i--) {
+    const textNorm = normalizeVi(history[i]?.text || "");
+    if (!textNorm) continue;
+    // Ưu tiên tên dài hơn trước để khớp chính xác nhất
+    const sorted = [...allProducts].sort(
+      (a, b) => String(b.tensp || "").length - String(a.tensp || "").length,
+    );
+    const match = sorted.find((p) => {
+      const nameNorm = normalizeVi(p.tensp || "");
+      return nameNorm.length >= 4 && textNorm.includes(nameNorm);
+    });
+    if (match) return match;
+  }
+  return null;
+}
+
+function isAffirmativeFollowUp(normMsg) {
+  return (
+    normMsg.length <= 65 &&
+    /^(co|vang|ok|oke|duoc|dong y|tu van|noi them|xem them|chi tiet|gioi thieu|tu van giup|mong ban tu van|cho minh xem)/.test(
+      normMsg,
+    )
+  );
+}
+
 function getOptionalUserId(req) {
   try {
     const authHeader = req.headers?.authorization || "";
@@ -362,22 +392,52 @@ function buildLocalFallbackReply(
     return "HP STORE hỗ trợ thanh toán **COD**, **Chuyển khoản QR VietQR** và **trả góp 0%**. Tại trang Thanh toán bạn có thể nhập hoặc bấm chọn nhanh **Mã giảm giá (Voucher)** và đổi điểm HP Member!";
   }
 
-  // 2. Khách băn khoăn sản phẩm có tốt / phù hợp không
+  // 2. Khách băn khoăn sản phẩm có tốt / phù hợp không HOẶC xác nhận muốn tư vấn tiếp sản phẩm vừa nhắc
   const isAdviceQuery =
     /(?:co tot khong|tot khong|co nen mua|nen mua khong|dang mua|phu hop|ban khoan|phan van|review|danh gia|uu nhuoc diem)/.test(
       norm,
-    );
+    ) ||
+    (Boolean(focusedProduct) && isAffirmativeFollowUp(norm));
+
   const targetProd = focusedProduct || suggested[0];
   if (isAdviceQuery && targetProd) {
-    const priceStr = Number(targetProd.giaban || 0).toLocaleString("vi-VN") + "đ";
+    const price = Number(targetProd.giaban || 0);
+    const priceStr = price.toLocaleString("vi-VN") + "đ";
     const ratingStr =
       Number(targetProd.sodanhgia || 0) > 0
-        ? `đạt **${Number(targetProd.diemtrungbinh || 5).toFixed(1)}/5 sao** (${targetProd.sodanhgia} đánh giá)`
-        : "là sản phẩm chính hãng bảo hành 12 tháng";
+        ? `đạt **${Number(targetProd.diemtrungbinh || 5).toFixed(1)}/5 sao** (${targetProd.sodanhgia} đánh giá từ người mua)`
+        : "là sản phẩm chính hãng, bảo hành 12 tháng & 1 đổi 1 trong 30 ngày";
     const desc = targetProd.mota
-      ? `\n- **Đặc điểm:** ${String(targetProd.mota).slice(0, 160)}`
+      ? `\n- **Đặc điểm nổi bật:** ${String(targetProd.mota).slice(0, 180)}`
       : "";
-    return `Về **${targetProd.tensp}** (**${priceStr}**), đây là lựa chọn rất đáng cân nhắc vì ${ratingStr}:${desc}\n- **Tình trạng kho:** ${Number(targetProd.soluongton || 0) > 0 ? `Còn ${Math.round(Number(targetProd.soluongton))} sản phẩm` : "Tạm hết hàng"}\n\nNếu bạn chia sẻ thêm nhu cầu chính (học tập, chơi game, chụp ảnh hay ngân sách tối đa), mình sẽ tư vấn sát nhất xem máy này có thực sự hợp với bạn không nhé! 😊`;
+    const bs = targetProd.branchStock;
+    const stockDetail = bs
+      ? `Còn **${Math.round(Number(targetProd.soluongton || 0))} SP** (Kho Tổng: ${bs.khoTong}, TP.HCM: ${bs.cn1_HCM}, Hà Nội: ${bs.cn2_HaNoi})`
+      : Number(targetProd.soluongton || 0) > 0
+        ? `Còn **${Math.round(Number(targetProd.soluongton))} sản phẩm**`
+        : "Tạm hết hàng";
+
+    // Gợi ý Voucher & trả góp 0% nếu có
+    let dealLine = "";
+    if (price > 0) {
+      const bestVoucher = activeVouchers.find((v) => price >= Number(v.dontoithieu || 0));
+      let afterPrice = price;
+      if (bestVoucher) {
+        const vDisc =
+          bestVoucher.loaigiam === "PERCENT"
+            ? Math.min(
+                Math.round((price * bestVoucher.giatrigiam) / 100),
+                bestVoucher.giamtoida > 0 ? bestVoucher.giamtoida : price,
+              )
+            : Math.min(bestVoucher.giatrigiam, price);
+        afterPrice = Math.max(0, price - vDisc);
+        dealLine = `\n- **Ưu đãi áp dụng ngay:** Nhập mã **${bestVoucher.mavoucher}** giảm **${vDisc.toLocaleString("vi-VN")}đ** → chỉ còn **${afterPrice.toLocaleString("vi-VN")}đ** (trả góp 0% 12 tháng chỉ khoảng **${Math.round(afterPrice / 12).toLocaleString("vi-VN")}đ/tháng**).`;
+      } else {
+        dealLine = `\n- **Trả góp 0%:** Ước tính chỉ khoảng **${Math.round(price / 12).toLocaleString("vi-VN")}đ/tháng** (kỳ hạn 12 tháng).`;
+      }
+    }
+
+    return `Mình tư vấn chi tiết mẫu **${targetProd.tensp}** (**${priceStr}**) cho bạn nhé:\n- **Đánh giá:** ${ratingStr}.${desc}\n- **Tình trạng kho:** ${stockDetail}.${dealLine}\n\nBạn có thể bấm trực tiếp thẻ sản phẩm bên dưới để xem chi tiết hoặc bấm **+ Giỏ hàng** để đặt mua ngay! 😊`;
   }
 
   const isGreeting = /^(xin chao|chao|hello|hi|alo|shop oi|ad oi)/.test(norm);
@@ -615,6 +675,12 @@ ${JSON.stringify(compactCatalog)}
 
       if (!response.ok) {
         const errText = await response.text().catch(() => "");
+        lastGeminiStatus = {
+          ok: false,
+          model,
+          error: `HTTP ${response.status}: ${errText.slice(0, 120)}`,
+          at: new Date().toISOString(),
+        };
         console.warn(
           `⚠️ Gemini (${model}) status ${response.status}:`,
           errText.slice(0, 180),
@@ -632,9 +698,21 @@ ${JSON.stringify(compactCatalog)}
         .trim();
 
       if (text && text.length >= 12) {
+        lastGeminiStatus = {
+          ok: true,
+          model,
+          error: null,
+          at: new Date().toISOString(),
+        };
         return { text, model };
       }
     } catch (err) {
+      lastGeminiStatus = {
+        ok: false,
+        model,
+        error: String(err.message || err).slice(0, 120),
+        at: new Date().toISOString(),
+      };
       console.warn(`⚠️ Gemini (${model}) lỗi kết nối:`, err.message);
     } finally {
       clearTimeout(timeout);
@@ -651,6 +729,7 @@ const aiChatController = {
       success: true,
       geminiConfigured: configured,
       preferredModel: (process.env.GEMINI_MODEL || "gemini-2.5-flash").trim(),
+      lastGeminiCall: lastGeminiStatus,
     });
   },
 
@@ -867,7 +946,7 @@ const aiChatController = {
       }
 
       const selection = selectRelevantProducts(allProducts, message);
-      const {
+      let {
         suggested,
         categoryMatchedAll,
         matchedCategoryLabels,
@@ -875,6 +954,16 @@ const aiChatController = {
         relaxedPrice,
         priceIntent,
       } = selection;
+
+      // Nếu khách trả lời ngắn xác nhận ("có, mong bạn tư vấn giúp tôi") -> lấy đúng sản phẩm vừa được nhắc trong lịch sử chat!
+      if (!focusedProduct && isAffirmativeFollowUp(norm) && matchedCategoryLabels.length === 0) {
+        const histProd = findMentionedProductFromHistory(allProducts, history);
+        if (histProd) {
+          focusedProduct = histProd;
+          suggested = [histProd];
+          categoryMatchedAll = [histProd];
+        }
+      }
 
       // Phụ kiện/tai nghe còn hàng để AI có thể gợi ý mua kèm tự nhiên khi khách hỏi mua điện thoại/laptop
       const crossSellAccessories = allProducts
