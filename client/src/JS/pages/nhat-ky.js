@@ -106,12 +106,16 @@ async function fetchAuditLogs(page = 1) {
         .join("");
     }
 
-    renderAdminPagination("auditLogPagination", {
-      currentPage: data.currentPage || 1,
-      totalPages: data.totalPages || 1,
-      totalRecords: data.totalRecords || 0,
-      onPageChange: (p) => fetchAuditLogs(p),
-    });
+    const paginationEl = document.getElementById("auditLogPagination");
+    if (paginationEl) {
+      renderAdminPagination(paginationEl, {
+        currentPage: data.currentPage || 1,
+        totalPages: data.totalPages || 1,
+        totalItems: data.totalRecords || 0,
+        pageSize: 15,
+        onPageChange: (p) => fetchAuditLogs(p),
+      });
+    }
   } catch (err) {
     console.error("Lỗi tải nhật ký hệ thống:", err);
     if (tbody) {
