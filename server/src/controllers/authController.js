@@ -234,6 +234,15 @@ exports.login = async (req, res) => {
       });
     }
 
+    // Phân thời hạn phiên đăng nhập theo vai trò:
+    // - Admin / Manager / Employee: 8 giờ (1 ca làm việc) để đảm bảo an toàn dữ liệu quản trị
+    // - Khách hàng (Client): 7 ngày để thuận tiện quay lại mua sắm
+    const normalizedRole = String(user.mavaitro || "").toUpperCase();
+    const isInternalStaff = ["ADMIN", "MANAGER", "EMPLOYEE", "STAFF"].includes(
+      normalizedRole,
+    );
+    const tokenExpiresIn = isInternalStaff ? "8h" : "7d";
+
     const token = jwt.sign(
       {
         maND: user.mand,
@@ -242,12 +251,13 @@ exports.login = async (req, res) => {
         machinhanh: user.machinhanh || null,
       },
       process.env.JWT_SECRET,
-      { expiresIn: "24h" },
+      { expiresIn: tokenExpiresIn },
     );
 
     return res.status(200).json({
       message: "Đăng nhập thành công!",
       token,
+      expiresIn: tokenExpiresIn,
       user: {
         maND: user.mand,
         username: user.tendangnhap,

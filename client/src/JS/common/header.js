@@ -48,6 +48,61 @@ if (typeof window !== "undefined" && !window.__hpAxiosAuthBound) {
     }
     return config;
   });
+
+  // Tự động phát hiện Token hết hạn (401/403) -> xóa phiên cũ & điều hướng đăng nhập lại mượt mà
+  axios.interceptors.response.use(
+    (response) => response,
+    (error) => {
+      try {
+        const status = error?.response?.status;
+        const msg = String(error?.response?.data?.message || "");
+        const reqUrl = String(error?.config?.url || "");
+        const isInternalApi =
+          reqUrl.startsWith(BASE_URL) ||
+          reqUrl.startsWith("/api") ||
+          reqUrl.includes("qlbh-project.onrender.com/api") ||
+          reqUrl.startsWith("http://localhost:5000/api");
+        const isTokenExpired =
+          (status === 401 || status === 403) &&
+          /token|hết hạn|het han|không hợp lệ|khong hop le|jwt expired/i.test(msg);
+        const onAuthPage = /\/(login|register|forgot-password)\.html/i.test(
+          window.location.pathname,
+        );
+        const hasSavedSession = Boolean(
+          localStorage.getItem("hpstore_user") ||
+            localStorage.getItem("user") ||
+            localStorage.getItem("token"),
+        );
+
+        if (
+          isInternalApi &&
+          isTokenExpired &&
+          hasSavedSession &&
+          !onAuthPage &&
+          !window.__hpSessionExpiredHandled
+        ) {
+          window.__hpSessionExpiredHandled = true;
+          localStorage.removeItem("hpstore_user");
+          localStorage.removeItem("user");
+          localStorage.removeItem("token");
+
+          Swal.fire({
+            icon: "info",
+            title: "Phiên đăng nhập đã hết hạn",
+            text: "Vui lòng đăng nhập lại để tiếp tục sử dụng tài khoản HP STORE.",
+            confirmButtonColor: "#2563eb",
+            confirmButtonText: "Đăng nhập lại",
+            allowOutsideClick: false,
+          }).then(() => {
+            window.location.href = "/src/pages/login.html";
+          });
+        }
+      } catch {
+        // Không chặn luồng lỗi gốc nếu có ngoại lệ
+      }
+      return Promise.reject(error);
+    },
+  );
 }
 
 // Khởi tạo Header
