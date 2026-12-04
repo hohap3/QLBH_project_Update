@@ -627,28 +627,69 @@ function buildLocalFallbackReply(
     return "**HP STORE** có chương trình **Thu cũ đổi mới trợ giá lên đến 5.000.000đ** (áp dụng cho iPhone, Samsung, MacBook, Laptop chính hãng). Bạn chỉ cần mang máy đến **Chi nhánh 1 (TP.HCM)** hoặc **Chi nhánh 2 (Hà Nội)** để kỹ thuật viên định giá trực tiếp trong 10 phút nhé!";
   }
 
-  // Kiểm tra tồn kho theo chi nhánh cụ thể ("TP.HCM còn iPhone không?", "Hà Nội còn laptop nào?")
+  // Kiểm tra tồn kho theo chi nhánh cụ thể ("TP.HCM còn MacBook Pro M3 không?", "Hà Nội còn laptop nào?")
   const branchAskMatch = norm.match(
-    /(tp\s*hcm|ho chi minh|sai gon|chi nhanh 1|ha noi|cau giay|chi nhanh 2|kho tong)/,
+    /(tp[\s.]*hcm|\bhcm\b|ho chi minh|sai gon|chi nhanh 1|\bcn1\b|ha noi|cau giay|chi nhanh 2|\bcn2\b|kho tong)/,
   );
-  if (branchAskMatch && /con|ton|kho|co hang|san hang|ban/.test(norm)) {
+  if (branchAskMatch && /con|ton|kho|co hang|san hang|ban|khong/.test(norm)) {
     const rawBranch = branchAskMatch[1];
     let branchKey = "khoTong";
     let branchTitle = "Kho Tổng Trung Tâm";
-    if (/hcm|ho chi minh|sai gon|chi nhanh 1/.test(rawBranch)) {
+    if (/hcm|ho chi minh|sai gon|chi nhanh 1|cn1/.test(rawBranch)) {
       branchKey = "cn1_HCM";
       branchTitle = "Chi nhánh 1 (TP. Hồ Chí Minh)";
-    } else if (/ha noi|cau giay|chi nhanh 2/.test(rawBranch)) {
+    } else if (/ha noi|cau giay|chi nhanh 2|cn2/.test(rawBranch)) {
       branchKey = "cn2_HaNoi";
       branchTitle = "Chi nhánh 2 (Hà Nội)";
     }
 
+    // Ưu tiên nhận diện xem khách có đang hỏi 1 sản phẩm cụ thể không (VD: "TP.HCM còn MacBook Pro M3 không?")
+    const cleanProdTokens = norm
+      .replace(
+        /(tp[\s.]*hcm|\bhcm\b|ho chi minh|sai gon|chi nhanh [12]|\bcn[12]\b|ha noi|cau giay|kho tong|con hang|ton kho|con|khong|co|tai|o|chi nhanh|kho|cho|hoi|minh|toi|shop|ban|nao|san pham|may)/g,
+        " ",
+      )
+      .split(/[^a-z0-9]+/)
+      .filter((t) => t.length >= 2);
+
+    let specificProd = focusedProduct;
+    if (!specificProd && cleanProdTokens.length > 0) {
+      let bestScore = 0;
+      for (const p of allProducts) {
+        const pName = normalizeVi(p.tensp || "");
+        let sc = 0;
+        for (const tk of cleanProdTokens) {
+          if (pName.includes(tk)) sc += /\d/.test(tk) ? 20 : 12;
+        }
+        if (sc > bestScore) {
+          bestScore = sc;
+          specificProd = p;
+        }
+      }
+      if (bestScore < 12) specificProd = null;
+    }
+
+    if (specificProd) {
+      const bs = specificProd.branchStock || { khoTong: 0, cn1_HCM: 0, cn2_HaNoi: 0 };
+      const qtyHere = Number(bs[branchKey] || 0);
+      const totalQty = Math.round(Number(specificProd.soluongton || 0));
+      const priceStr = Number(specificProd.giaban || 0).toLocaleString("vi-VN") + "đ";
+      const breakdownLine = `TP.HCM: **${bs.cn1_HCM} SP** · Hà Nội: **${bs.cn2_HaNoi} SP** · Kho Tổng: **${bs.khoTong} SP**`;
+
+      if (qtyHere > 0) {
+        return `Có bạn nhé! **${specificProd.tensp}** (**${priceStr}**) hiện đang có sẵn **${qtyHere} sản phẩm** tại **${branchTitle}** (hỗ trợ giao siêu tốc 2h).\n- 📊 Tồn kho 3 chi nhánh: ${breakdownLine}.\n\nBạn có thể chọn **${branchTitle}** ở mục *"Xem kho tại"* trên thanh Header rồi bấm **+ Giỏ hàng** ngay bên dưới nhé!`;
+      }
+      if (totalQty > 0) {
+        return `Hiện **${specificProd.tensp}** (**${priceStr}**) đang **tạm hết (0 SP)** tại **${branchTitle}**, nhưng hệ thống vẫn còn tổng **${totalQty} sản phẩm** ở kho khác:\n- 📊 Tồn kho 3 chi nhánh: ${breakdownLine}.\n\nBạn có thể chọn đặt giao từ chi nhánh còn hàng (hoặc cửa hàng hỗ trợ điều chuyển nội bộ trong 1–2 ngày) nhé!`;
+      }
+      return `Hiện tại **${specificProd.tensp}** đang tạm hết hàng trên cả 3 chi nhánh. Bạn muốn mình gợi ý mẫu tương đương đang có sẵn tại **${branchTitle}** không?`;
+    }
+
+    // Nếu khách hỏi chung theo danh mục tại chi nhánh ("TP.HCM còn laptop nào?")
     const basePool =
       matchedCategoryLabels.length > 0 && categoryMatchedAll.length > 0
         ? categoryMatchedAll
-        : hasDirectMatch && suggested.length > 0
-          ? suggested
-          : allProducts;
+        : allProducts;
     const inBranch = basePool.filter(
       (p) => Number(p.branchStock?.[branchKey] || 0) > 0,
     );
@@ -1385,11 +1426,37 @@ const aiChatController = {
       let reply = geminiResult?.text || null;
       let source = geminiResult ? `gemini:${geminiResult.model}` : "smart-fallback";
 
+      const isBranchStockQuery =
+        /(tp[\s.]*hcm|\bhcm\b|ho chi minh|sai gon|chi nhanh 1|\bcn1\b|ha noi|cau giay|chi nhanh 2|\bcn2\b|kho tong)/.test(
+          norm,
+        ) && /con|ton|kho|co hang|san hang|ban|khong/.test(norm);
+
+      const isInstallmentProductQuery =
+        /tra gop/.test(norm) && (focusedProduct || selection.hasDirectMatch);
+
+      // Nếu hỏi tồn kho chi nhánh hoặc trả góp 0% cho 1 sản phẩm cụ thể -> chỉ hiện đúng thẻ sản phẩm đó
+      if (isInstallmentProductQuery && suggested.length > 0) {
+        const topMatch = focusedProduct || suggested[0];
+        if (topMatch) suggested = [topMatch];
+      } else if (isBranchStockQuery) {
+        const specificBranchTokens = norm
+          .replace(
+            /(tp[\s.]*hcm|\bhcm\b|ho chi minh|sai gon|chi nhanh [12]|\bcn[12]\b|ha noi|cau giay|kho tong|con hang|ton kho|con|khong|co|tai|o|chi nhanh|kho|cho|hoi|minh|toi|shop|ban|nao|san pham|may|laptop|dien thoai|phu kien|tai nghe|dong ho|tablet)/g,
+            " ",
+          )
+          .split(/[^a-z0-9]+/)
+          .filter((t) => t.length >= 2);
+        if ((focusedProduct || specificBranchTokens.length > 0) && suggested.length > 0) {
+          suggested = [focusedProduct || suggested[0]];
+        }
+      }
+
       const isUnknownOrClarify =
         !selection.hasDirectMatch &&
         !isExclusionQuery &&
         !isCompareQuery(norm) &&
         !detectUsageNeed(norm) &&
+        !isBranchStockQuery &&
         !focusedProduct;
 
       if (!reply) {
@@ -1420,7 +1487,8 @@ const aiChatController = {
         /(?:huong dan|cach mua|cach dat|su dung web|dung web|huy don|theo doi don|xem don|hoa don|doi mat khau|quen mat khau|otp|dang ky|tai khoan|ho so|voucher|ma giam gia|khuyen mai|mo cua|may gio|dia chi|cua hang o dau|vat|thu cu|doi moi|hotline|tong dai|nhan vien)/.test(
           norm,
         ) ||
-        (/bao hanh|giao hang|van chuyen|thanh toan|tra gop/.test(norm) &&
+        (!isInstallmentProductQuery &&
+          /bao hanh|giao hang|van chuyen|thanh toan|tra gop/.test(norm) &&
           !/iphone|samsung|laptop|macbook|tai nghe|dong ho|tablet|trieu|ngoai|con ban/.test(norm));
 
       const finalProducts = isGuideOrPolicyOrGreeting
