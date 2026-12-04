@@ -1,5 +1,6 @@
 // src/controllers/employeeController.js
 const EmployeeModel = require("../models/employeeModel");
+const AuditLogModel = require("../models/auditLogModel");
 const bcrypt = require("bcrypt");
 const crypto = require("crypto");
 
@@ -11,22 +12,26 @@ class EmployeeController {
       const limit = parseInt(req.query.limit, 10) || 10;
       const search = req.query.search || "";
       const status = req.query.status !== undefined ? req.query.status : "";
+      const role = req.query.role || "";
+      const branch = req.query.branch || "";
 
       // Xác định quyền hạn của người gọi API
       const userRole = (req.user?.role || "ADMIN").toUpperCase();
       const userBranch = req.user?.machinhanh || null;
 
-      // Truyền bộ lọc vào cả hàm lấy dữ liệu và hàm đếm tổng số lượng
-      const [employees, totalItems] = await Promise.all([
-        EmployeeModel.getAllEmployees(page, limit, search, status, userRole, userBranch),
-        EmployeeModel.countEmployees(search, status, userRole, userBranch),
+      // Truyền bộ lọc vào cả hàm lấy dữ liệu, đếm tổng số lượng và tổng quan 4 KPI
+      const [employees, totalItems, summary] = await Promise.all([
+        EmployeeModel.getAllEmployees(page, limit, search, status, userRole, userBranch, role, branch),
+        EmployeeModel.countEmployees(search, status, userRole, userBranch, role, branch),
+        EmployeeModel.getEmployeeSummary(userRole, userBranch),
       ]);
 
-      const totalPages = Math.ceil(totalItems / limit);
+      const totalPages = Math.max(1, Math.ceil(totalItems / limit));
 
       return res.status(200).json({
         success: true,
         data: employees,
+        summary,
         pagination: {
           totalItems,
           totalPages,
@@ -192,9 +197,28 @@ class EmployeeController {
         });
       }
 
+      if (
+        String(employee.mavaitro || "").toUpperCase() === "ADMIN" &&
+        roleUpper !== "ADMIN"
+      ) {
+        return res.status(403).json({
+          success: false,
+          message:
+            "Không thể hạ quyền tài khoản Quản trị viên (Admin) để bảo vệ quyền truy cập hệ thống!",
+        });
+      }
+
       await EmployeeModel.updateRoleAndBranch(targetId, {
         newRole: roleUpper,
         newBranch: newBranch || null,
+      });
+
+      void AuditLogModel.logAction({
+        req,
+        phanHe: "HE_THONG",
+        hanhDong: "PHAN_QUYEN",
+        doiTuong: employee.tendangnhap || targetId,
+        moTa: `Cập nhật vai trò của ${employee.hoten || employee.tendangnhap} sang ${roleUpper}${newBranch ? ` (${newBranch})` : ""}.`,
       });
 
       return res.status(200).json({
@@ -205,7 +229,9 @@ class EmployeeController {
       console.error("Lỗi phân quyền nhân sự:", error);
       return res.status(500).json({
         success: false,
-        message: "Lỗi hệ thống khi cập nhật quyền hạn.",
+        message: error.message
+          ? `Lỗi cập nhật quyền hạn: ${error.message}`
+          : "Lỗi hệ thống khi cập nhật quyền hạn.",
         error: error.message,
       });
     }
@@ -232,7 +258,28 @@ class EmployeeController {
         });
       }
 
+      const currentUserId = req.user?.id || req.user?.mand || req.user?.maND;
+      if (
+        String(employee.mavaitro || "").toUpperCase() === "ADMIN" ||
+        String(currentUserId || "") === String(req.params.id || "")
+      ) {
+        return res.status(403).json({
+          success: false,
+          message:
+            "Không thể khóa tài khoản Quản trị viên (Admin) hoặc tài khoản đang đăng nhập!",
+        });
+      }
+
       await EmployeeModel.toggleStatus(req.params.id, TrangThai);
+
+      void AuditLogModel.logAction({
+        req,
+        phanHe: "HE_THONG",
+        hanhDong: TrangThai ? "MO_KHOA_NHAN_SU" : "KHOA_NHAN_SU",
+        doiTuong: employee.tendangnhap || req.params.id,
+        moTa: `${TrangThai ? "Kích hoạt" : "Khóa"} tài khoản nhân sự ${employee.hoten || employee.tendangnhap}.`,
+      });
+
       return res.status(200).json({
         success: true,
         message: TrangThai
@@ -240,9 +287,12 @@ class EmployeeController {
           : "Khóa tài khoản nhân viên thành công.",
       });
     } catch (error) {
+      console.error("Lỗi đổi trạng thái nhân sự:", error);
       return res.status(500).json({
         success: false,
-        message: "Lỗi thực thi đổi trạng thái tài khoản.",
+        message: error.message
+          ? `Lỗi đổi trạng thái: ${error.message}`
+          : "Lỗi thực thi đổi trạng thái tài khoản.",
         error: error.message,
       });
     }

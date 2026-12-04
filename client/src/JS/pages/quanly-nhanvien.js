@@ -84,6 +84,8 @@ export async function initEmployeeManager() {
     try {
       const searchVal = searchInput ? searchInput.value.trim() : "";
       const statusVal = filterStatus ? filterStatus.value : "";
+      const roleVal = filterRole ? filterRole.value : "ALL";
+      const branchVal = filterEmpBranch ? filterEmpBranch.value : "ALL";
 
       const res = await axios.get(`${BASE_URL}/employees`, {
         params: {
@@ -91,6 +93,8 @@ export async function initEmployeeManager() {
           limit: limitPerPage,
           search: searchVal,
           status: statusVal,
+          role: roleVal,
+          branch: branchVal,
         },
         ...getAuthHeaders(),
       });
@@ -98,24 +102,23 @@ export async function initEmployeeManager() {
       if (res.data.success) {
         currentEmployeeRows = res.data.data || [];
         const paginationInfo = res.data.pagination || {};
+        const summary = res.data.summary || null;
+
         if (totalCount) {
-          totalCount.innerText = paginationInfo.totalItems || currentEmployeeRows.length;
+          totalCount.innerText = (
+            summary?.totalAll ?? paginationInfo.totalItems ?? currentEmployeeRows.length
+          ).toLocaleString("vi-VN");
         }
         const activeEl = document.getElementById("kpiActiveEmployees");
         const lockedEl = document.getElementById("kpiLockedEmployees");
         const mgrEl = document.getElementById("kpiManagersCount");
-        const activeCount = currentEmployeeRows.filter(
-          (n) => n.trangthai === "HOAT_DONG" || n.trangthai === true || n.trangthai === "1",
-        ).length;
-        const lockedCount = currentEmployeeRows.length - activeCount;
-        const mgrCount = currentEmployeeRows.filter((n) =>
-          ["ADMIN", "MANAGER"].includes(String(n.mavaitro || "").toUpperCase()),
-        ).length;
-        if (activeEl) activeEl.innerText = activeCount.toLocaleString("vi-VN");
-        if (lockedEl) lockedEl.innerText = lockedCount.toLocaleString("vi-VN");
-        if (mgrEl) mgrEl.innerText = mgrCount.toLocaleString("vi-VN");
+        if (summary) {
+          if (activeEl) activeEl.innerText = Number(summary.totalActive || 0).toLocaleString("vi-VN");
+          if (lockedEl) lockedEl.innerText = Number(summary.totalLocked || 0).toLocaleString("vi-VN");
+          if (mgrEl) mgrEl.innerText = Number(summary.totalManagers || 0).toLocaleString("vi-VN");
+        }
 
-        applyLocalEmployeeFilters();
+        renderTable(currentEmployeeRows);
 
         renderPagination(
           paginationInfo.totalPages || 1,
@@ -205,6 +208,8 @@ export async function initEmployeeManager() {
           roleBadge = `<span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1"><i class="fa-solid fa-crown me-1"></i>Quản trị viên</span>`;
         } else if (roleUpper === "MANAGER") {
           roleBadge = `<span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-1"><i class="fa-solid fa-user-tie me-1"></i>Quản lý CN</span>`;
+        } else if (roleUpper === "CLIENT") {
+          roleBadge = `<span class="badge bg-light text-secondary border rounded-pill px-2 py-1"><i class="fa-regular fa-user me-1"></i>Khách hàng</span>`;
         }
 
         const safeMaND = escapeHtml(nv.mand);
@@ -328,8 +333,8 @@ export async function initEmployeeManager() {
     };
   }
   if (filterStatus) filterStatus.onchange = handleFilter;
-  if (filterRole) filterRole.onchange = applyLocalEmployeeFilters;
-  if (filterEmpBranch) filterEmpBranch.onchange = applyLocalEmployeeFilters;
+  if (filterRole) filterRole.onchange = handleFilter;
+  if (filterEmpBranch) filterEmpBranch.onchange = handleFilter;
 
   // Submit form thêm/sửa nhân viên
   employeeForm.onsubmit = async (e) => {

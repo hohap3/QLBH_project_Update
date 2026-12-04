@@ -2,55 +2,166 @@
 const { poolPromise } = require("../config/database");
 const crypto = require("crypto");
 
+/**
+ * Tự động ánh xạ mã vai trò (ADMIN / MANAGER / STAFF / CLIENT) khớp chính xác
+ * với giá trị đang lưu trong bảng vaitro trên Database (kể cả viết hoa hay thường như Admin / Manager / Employee / Client)
+ */
+async function resolveDbRoleCode(pool, requestedRole) {
+  const upper = String(requestedRole || "STAFF").trim().toUpperCase();
+  const candidatesByRole = {
+    ADMIN: ["ADMIN", "Admin"],
+    MANAGER: ["MANAGER", "Manager"],
+    STAFF: ["Employee", "STAFF", "Staff", "EMPLOYEE"],
+    EMPLOYEE: ["Employee", "STAFF", "Staff", "EMPLOYEE"],
+    CLIENT: ["Client", "CLIENT"],
+  };
+  const candidates = candidatesByRole[upper] || [requestedRole];
+
+  try {
+    const res = await pool.query("SELECT mavaitro FROM vaitro");
+    const existing = (res.rows || []).map((r) => String(r.mavaitro));
+    for (const cand of candidates) {
+      const exact = existing.find((e) => e === cand);
+      if (exact) return exact;
+    }
+    for (const cand of candidates) {
+      const ci = existing.find((e) => e.toUpperCase() === cand.toUpperCase());
+      if (ci) return ci;
+    }
+
+    // Nếu bảng vaitro chưa có vai trò này -> tự bổ sung an toàn để không bao giờ lỗi khóa ngoại
+    const fallbackCode = candidates[0];
+    const fallbackName =
+      upper === "ADMIN"
+        ? "Quản trị viên"
+        : upper === "MANAGER"
+          ? "Quản lý chi nhánh"
+          : upper === "CLIENT"
+            ? "Khách hàng"
+            : "Nhân viên";
+    await pool.query(
+      `INSERT INTO vaitro (mavaitro, tenvaitro) VALUES ($1, $2) ON CONFLICT (mavaitro) DO NOTHING`,
+      [fallbackCode, fallbackName],
+    );
+    return fallbackCode;
+  } catch {
+    return candidates[0];
+  }
+}
+
+async function ensureBranchesExist(pool) {
+  try {
+    await pool.query(`
+      INSERT INTO chinhanh (machinhanh, tenchinhanh, diachi, trangthai)
+      VALUES
+        ('CN_CHINH', 'Kho Tổng Trung Tâm', 'Trụ sở chính HP STORE', 'HOAT_DONG'),
+        ('CN_1', 'Chi nhánh 1: TP. Hồ Chí Minh', 'Quận 1, TP. Hồ Chí Minh', 'HOAT_DONG'),
+        ('CN_2', 'Chi nhánh 2: Hà Nội (Cầu Giấy)', 'Quận Cầu Giấy, Hà Nội', 'HOAT_DONG')
+      ON CONFLICT (machinhanh) DO NOTHING
+    `);
+  } catch {
+    // Bỏ qua nếu bảng chinhanh đã có đủ hoặc schema khác cột trangthai
+  }
+}
+
+function buildEmployeeWhere({
+  search = "",
+  status = "",
+  role = "",
+  branch = "",
+  userRole = "ADMIN",
+  userBranch = null,
+}) {
+  // Luôn ẩn tài khoản ADMIN khỏi danh sách quản lý nhân viên để tránh khóa nhầm / mất quyền truy cập hệ thống
+  let where = " WHERE UPPER(COALESCE(u.mavaitro, '')) <> 'ADMIN'";
+  const values = [];
+  let idx = 1;
+
+  if (userRole === "MANAGER" && userBranch) {
+    where += ` AND UPPER(COALESCE(u.mavaitro, '')) IN ('STAFF', 'EMPLOYEE') AND u.machinhanh = $${idx}`;
+    values.push(userBranch);
+    idx++;
+  }
+
+  if (search) {
+    where += ` AND (u.mand::text ILIKE $${idx} OR u.hoten ILIKE $${idx} OR u.sdt ILIKE $${idx} OR u.email ILIKE $${idx} OR u.tendangnhap ILIKE $${idx})`;
+    values.push(`%${search}%`);
+    idx++;
+  }
+
+  if (status !== "" && status !== "ALL") {
+    const wantActive = status === "1" || status === "true" || status === "HOAT_DONG";
+    where += ` AND (u.trangthai::text IN (${wantActive ? "'true', 't', '1', 'HOAT_DONG'" : "'false', 'f', '0', 'KHOA'"}))`;
+  }
+
+  const rUpper = String(role || "").toUpperCase();
+  if (rUpper && rUpper !== "ALL") {
+    if (rUpper === "STAFF" || rUpper === "EMPLOYEE") {
+      where += ` AND UPPER(COALESCE(u.mavaitro, '')) IN ('STAFF', 'EMPLOYEE')`;
+    } else {
+      where += ` AND UPPER(COALESCE(u.mavaitro, '')) = $${idx}`;
+      values.push(rUpper);
+      idx++;
+    }
+  }
+
+  const bUpper = String(branch || "").toUpperCase();
+  if (bUpper && bUpper !== "ALL") {
+    if (bUpper === "CN_CHINH") {
+      where += ` AND (u.machinhanh IS NULL OR u.machinhanh = 'CN_CHINH')`;
+    } else {
+      where += ` AND u.machinhanh = $${idx}`;
+      values.push(bUpper);
+      idx++;
+    }
+  }
+
+  return { where, values, nextIdx: idx };
+}
+
 class EmployeeModel {
-  // 1. Lấy danh sách nhân viên có phân trang (Kèm vai trò và chi nhánh công tác)
+  // 1. Lấy danh sách nhân viên có phân trang (Ưu tiên sắp xếp Admin -> Manager -> Staff lên đầu Trang 1)
   static async getAllEmployees(
     page = 1,
     limit = 10,
     search = "",
     status = "",
     userRole = "ADMIN",
-    userBranch = null
+    userBranch = null,
+    role = "",
+    branch = "",
   ) {
     try {
       const pool = await poolPromise;
       const offset = (page - 1) * limit;
 
-      let query = `
+      const { where, values, nextIdx } = buildEmployeeWhere({
+        search,
+        status,
+        role,
+        branch,
+        userRole,
+        userBranch,
+      });
+
+      const query = `
         SELECT 
           u.mand, u.tendangnhap, u.hoten, u.email, u.sdt, u.ngaytao, u.trangthai, u.mavaitro, u.machinhanh,
           COALESCE(c.tenchinhanh, 'Toàn hệ thống (Hội sở)') AS tenchinhanh
         FROM nguoidung u
         LEFT JOIN chinhanh c ON u.machinhanh = c.machinhanh
-        WHERE 1=1
+        ${where}
+        ORDER BY
+          CASE UPPER(COALESCE(u.mavaitro, ''))
+            WHEN 'ADMIN' THEN 1
+            WHEN 'MANAGER' THEN 2
+            WHEN 'EMPLOYEE' THEN 3
+            WHEN 'STAFF' THEN 3
+            ELSE 4
+          END ASC,
+          u.ngaytao DESC
+        LIMIT $${nextIdx} OFFSET $${nextIdx + 1}
       `;
-      const values = [];
-      let paramIndex = 1;
-
-      // Phân quyền phạm vi truy cập:
-      // Quản lý Chi nhánh (MANAGER) chỉ xem được nhân sự (STAFF) thuộc chi nhánh của mình
-      if (userRole === "MANAGER" && userBranch) {
-        query += ` AND u.mavaitro = 'STAFF' AND u.machinhanh = $${paramIndex}`;
-        values.push(userBranch);
-        paramIndex++;
-      }
-
-      // Tìm kiếm từ khóa (Mã, Họ tên, SĐT, Email, Tên đăng nhập)
-      if (search) {
-        query += ` AND (u.mand::text ILIKE $${paramIndex} OR u.hoten ILIKE $${paramIndex} OR u.sdt ILIKE $${paramIndex} OR u.email ILIKE $${paramIndex} OR u.tendangnhap ILIKE $${paramIndex})`;
-        values.push(`%${search}%`);
-        paramIndex++;
-      }
-
-      // Bộ lọc trạng thái
-      if (status !== "") {
-        query += ` AND u.trangthai = $${paramIndex}`;
-        values.push(status === "1" || status === "HOAT_DONG" ? "HOAT_DONG" : "KHOA");
-        paramIndex++;
-      }
-
-      // Sắp xếp và phân trang
-      query += ` ORDER BY u.ngaytao DESC LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
       values.push(limit, offset);
 
       const result = await pool.query(query, values);
@@ -65,41 +176,53 @@ class EmployeeModel {
     search = "",
     status = "",
     userRole = "ADMIN",
-    userBranch = null
+    userBranch = null,
+    role = "",
+    branch = "",
   ) {
     try {
       const pool = await poolPromise;
+      const { where, values } = buildEmployeeWhere({
+        search,
+        status,
+        role,
+        branch,
+        userRole,
+        userBranch,
+      });
 
-      let query = `
-        SELECT COUNT(*) as total 
-        FROM nguoidung u
-        WHERE 1=1
-      `;
-      const values = [];
-      let paramIndex = 1;
-
-      if (userRole === "MANAGER" && userBranch) {
-        query += ` AND u.mavaitro = 'STAFF' AND u.machinhanh = $${paramIndex}`;
-        values.push(userBranch);
-        paramIndex++;
-      }
-
-      if (search) {
-        query += ` AND (u.mand::text ILIKE $${paramIndex} OR u.hoten ILIKE $${paramIndex} OR u.sdt ILIKE $${paramIndex} OR u.email ILIKE $${paramIndex} OR u.tendangnhap ILIKE $${paramIndex})`;
-        values.push(`%${search}%`);
-        paramIndex++;
-      }
-
-      if (status !== "") {
-        query += ` AND u.trangthai = $${paramIndex}`;
-        values.push(status === "1" || status === "HOAT_DONG" ? "HOAT_DONG" : "KHOA");
-        paramIndex++;
-      }
-
+      const query = `SELECT COUNT(*)::int AS total FROM nguoidung u ${where}`;
       const result = await pool.query(query, values);
-      return parseInt(result.rows[0].total, 10);
+      return parseInt(result.rows[0]?.total || 0, 10);
     } catch (error) {
       throw error;
+    }
+  }
+
+  // 1c. Thống kê tổng quan 4 thẻ KPI trên toàn bộ danh sách (không chỉ 10 dòng của trang hiện tại)
+  static async getEmployeeSummary(userRole = "ADMIN", userBranch = null) {
+    try {
+      const pool = await poolPromise;
+      const { where, values } = buildEmployeeWhere({ userRole, userBranch });
+      const query = `
+        SELECT
+          COUNT(*)::int AS total_all,
+          COUNT(*) FILTER (WHERE u.trangthai::text IN ('true', 't', '1', 'HOAT_DONG'))::int AS total_active,
+          COUNT(*) FILTER (WHERE u.trangthai::text IN ('false', 'f', '0', 'KHOA'))::int AS total_locked,
+          COUNT(*) FILTER (WHERE UPPER(COALESCE(u.mavaitro, '')) = 'MANAGER')::int AS total_managers
+        FROM nguoidung u
+        ${where}
+      `;
+      const result = await pool.query(query, values);
+      const r = result.rows[0] || {};
+      return {
+        totalAll: r.total_all || 0,
+        totalActive: r.total_active || 0,
+        totalLocked: r.total_locked || 0,
+        totalManagers: r.total_managers || 0,
+      };
+    } catch (error) {
+      return { totalAll: 0, totalActive: 0, totalLocked: 0, totalManagers: 0 };
     }
   }
 
@@ -126,20 +249,34 @@ class EmployeeModel {
   static async createEmployee(employeeData) {
     try {
       const pool = await poolPromise;
+      await ensureBranchesExist(pool);
+
       const mand =
         employeeData.MaND &&
         /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-          employeeData.MaND
+          employeeData.MaND,
         )
           ? employeeData.MaND
           : crypto.randomUUID();
 
-      const vaiTro = employeeData.MaVaiTro || "STAFF";
-      const chiNhanh = vaiTro === "ADMIN" ? null : employeeData.MaChiNhanh || null;
+      const vaiTro = await resolveDbRoleCode(pool, employeeData.MaVaiTro || "STAFF");
+      const chiNhanh =
+        String(vaiTro).toUpperCase() === "ADMIN" ? null : employeeData.MaChiNhanh || null;
+
+      // Tự nhận diện kiểu cột trangthai (BOOLEAN trên Neon hoặc VARCHAR)
+      let activeValue = true;
+      try {
+        const colInfo = await pool.query(
+          `SELECT data_type FROM information_schema.columns WHERE table_name = 'nguoidung' AND column_name = 'trangthai' LIMIT 1`,
+        );
+        if (colInfo.rows[0]?.data_type !== "boolean") {
+          activeValue = "HOAT_DONG";
+        }
+      } catch {}
 
       const query = `
         INSERT INTO nguoidung (mand, tendangnhap, matkhauhash, hoten, email, sdt, mavaitro, machinhanh, trangthai)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'HOAT_DONG')
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
       `;
       const values = [
         mand,
@@ -150,9 +287,15 @@ class EmployeeModel {
         employeeData.SDT,
         vaiTro,
         chiNhanh,
+        activeValue,
       ];
       await pool.query(query, values);
-      return { mand, TenDangNhap: employeeData.TenDangNhap, MaVaiTro: vaiTro, MaChiNhanh: chiNhanh };
+      return {
+        mand,
+        TenDangNhap: employeeData.TenDangNhap,
+        MaVaiTro: vaiTro,
+        MaChiNhanh: chiNhanh,
+      };
     } catch (error) {
       throw error;
     }
@@ -162,6 +305,7 @@ class EmployeeModel {
   static async updateEmployee(id, employeeData) {
     try {
       const pool = await poolPromise;
+      await ensureBranchesExist(pool);
       const query = `
         UPDATE nguoidung 
         SET hoten = $1, email = $2, sdt = $3, machinhanh = COALESCE($4, machinhanh)
@@ -181,31 +325,48 @@ class EmployeeModel {
     }
   }
 
-  // 5. Cấp quyền Admin/Manager và phân bổ Chi nhánh (Dành riêng cho Quản lý Tổng)
+  // 5. Cấp quyền Admin/Manager/Staff và phân bổ Chi nhánh (tương thích 100% FK bảng vaitro & chinhanh)
   static async updateRoleAndBranch(id, { newRole, newBranch }) {
     try {
       const pool = await poolPromise;
-      const targetRole = String(newRole).toUpperCase();
-      const targetBranch = targetRole === "ADMIN" ? null : newBranch;
+      await ensureBranchesExist(pool);
+
+      const resolvedRole = await resolveDbRoleCode(pool, newRole);
+      const targetBranch =
+        String(newRole).toUpperCase() === "ADMIN" ? null : newBranch || null;
 
       const query = `
         UPDATE nguoidung 
         SET mavaitro = $1, machinhanh = $2
         WHERE mand::text = $3
       `;
-      const result = await pool.query(query, [targetRole, targetBranch, id]);
+      const result = await pool.query(query, [resolvedRole, targetBranch, id]);
       return result.rowCount > 0;
     } catch (error) {
       throw error;
     }
   }
 
-  // 6. Thay đổi trạng thái Hoạt động / Khóa tài khoản
+  // 6. Thay đổi trạng thái Hoạt động / Khóa tài khoản (Tự tương thích BOOLEAN & VARCHAR)
   static async toggleStatus(id, status) {
     try {
       const pool = await poolPromise;
-      const newStatus =
-        status === true || status === "1" || status === "HOAT_DONG"
+      const isActivating =
+        status === true || status === "true" || status === "1" || status === "HOAT_DONG";
+
+      let isBooleanCol = true;
+      try {
+        const colInfo = await pool.query(
+          `SELECT data_type FROM information_schema.columns WHERE table_name = 'nguoidung' AND column_name = 'trangthai' LIMIT 1`,
+        );
+        if (colInfo.rows[0] && colInfo.rows[0].data_type !== "boolean") {
+          isBooleanCol = false;
+        }
+      } catch {}
+
+      const newStatus = isBooleanCol
+        ? isActivating
+        : isActivating
           ? "HOAT_DONG"
           : "KHOA";
 
