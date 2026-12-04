@@ -436,7 +436,8 @@ export async function initEmployeeManager() {
       e.stopPropagation();
       const id = btnRole.getAttribute("data-id");
       const name = btnRole.getAttribute("data-name");
-      const role = (btnRole.getAttribute("data-role") || "STAFF").toUpperCase();
+      const rawRole = (btnRole.getAttribute("data-role") || "STAFF").toUpperCase();
+      const role = rawRole === "EMPLOYEE" ? "STAFF" : rawRole;
       const branch = btnRole.getAttribute("data-branch") || "CN_CHINH";
 
       document.getElementById("roleUserId").value = id;

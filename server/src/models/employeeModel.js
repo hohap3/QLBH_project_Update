@@ -72,8 +72,8 @@ function buildEmployeeWhere({
   userRole = "ADMIN",
   userBranch = null,
 }) {
-  // Luôn ẩn tài khoản ADMIN khỏi danh sách quản lý nhân viên để tránh khóa nhầm / mất quyền truy cập hệ thống
-  let where = " WHERE UPPER(COALESCE(u.mavaitro, '')) <> 'ADMIN'";
+  // Chỉ hiển thị nhân sự nội bộ (Quản lý chi nhánh & Nhân viên), ẩn hoàn toàn ADMIN và tài khoản khách hàng (CLIENT/CUSTOMER/...)
+  let where = " WHERE UPPER(COALESCE(u.mavaitro, '')) IN ('MANAGER', 'STAFF', 'EMPLOYEE')";
   const values = [];
   let idx = 1;
 
