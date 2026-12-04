@@ -264,6 +264,47 @@ function injectStyles() {
       opacity: 0.5;
       cursor: not-allowed;
     }
+    .hp-ai-msg-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+      padding-top: 6px;
+      border-top: 1px dashed #e2e8f0;
+    }
+    .hp-ai-fb-btn {
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+      color: #64748b;
+      font-size: 11px;
+      border-radius: 999px;
+      padding: 2px 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.15s ease;
+    }
+    .hp-ai-fb-btn:hover {
+      border-color: #2563eb;
+      color: #2563eb;
+      background: #eff6ff;
+    }
+    .hp-ai-fb-btn.is-up {
+      border-color: #16a34a;
+      background: #ecfdf5;
+      color: #15803d;
+    }
+    .hp-ai-fb-btn.is-down {
+      border-color: #f59e0b;
+      background: #fffbeb;
+      color: #b45309;
+    }
+    .hp-ai-fb-note {
+      font-size: 11px;
+      color: #64748b;
+      margin-left: auto;
+    }
     .hp-ai-quick-chips {
       padding: 8px 12px;
       background: #ffffff;
@@ -517,7 +558,21 @@ export function initAiChatWidget() {
               .join("")}</div>`
           : "";
 
-      div.innerHTML = `<div>${formatBotText(replyText)}</div>${cardsHtml}`;
+      const actionsHtml = `
+        <div class="hp-ai-msg-actions" data-raw-text="${escapeHtml(replyText)}">
+          <button type="button" class="hp-ai-fb-btn" data-fb="up" title="Câu trả lời hữu ích">
+            <i class="fa-regular fa-thumbs-up"></i>
+          </button>
+          <button type="button" class="hp-ai-fb-btn" data-fb="down" title="Chưa đúng ý tôi">
+            <i class="fa-regular fa-thumbs-down"></i>
+          </button>
+          <button type="button" class="hp-ai-fb-btn" data-fb="copy" title="Sao chép nội dung">
+            <i class="fa-regular fa-copy"></i> Copy
+          </button>
+          <span class="hp-ai-fb-note"></span>
+        </div>`;
+
+      div.innerHTML = `<div>${formatBotText(replyText)}</div>${cardsHtml}${actionsHtml}`;
       msgBox.appendChild(div);
       scrollBottom();
     };
@@ -532,8 +587,41 @@ export function initAiChatWidget() {
       }
     });
 
-    // Event delegation cho nút "+ Giỏ hàng" ngay trên thẻ sản phẩm trong khung chat
+    // Event delegation cho nút "+ Giỏ hàng" và nút đánh giá 👍 / 👎 / Copy trong khung chat
     msgBox.addEventListener("click", async (e) => {
+      const fbBtn = e.target.closest(".hp-ai-fb-btn[data-fb]");
+      if (fbBtn) {
+        const type = fbBtn.getAttribute("data-fb");
+        const bar = fbBtn.closest(".hp-ai-msg-actions");
+        const noteEl = bar?.querySelector(".hp-ai-fb-note");
+        if (type === "copy") {
+          const rawText = bar?.getAttribute("data-raw-text") || "";
+          try {
+            await navigator.clipboard.writeText(rawText);
+            const orig = fbBtn.innerHTML;
+            fbBtn.innerHTML = '<i class="fa-solid fa-check text-success"></i> Đã chép';
+            setTimeout(() => {
+              fbBtn.innerHTML = orig;
+            }, 1400);
+          } catch {}
+          return;
+        }
+        const upBtn = bar?.querySelector('[data-fb="up"]');
+        const downBtn = bar?.querySelector('[data-fb="down"]');
+        if (type === "up") {
+          upBtn?.classList.add("is-up");
+          downBtn?.classList.remove("is-down");
+          if (noteEl) noteEl.textContent = "Cảm ơn đánh giá của bạn!";
+        } else if (type === "down") {
+          downBtn?.classList.add("is-down");
+          upBtn?.classList.remove("is-up");
+          if (noteEl) {
+            noteEl.textContent = "Thử hỏi rõ tên máy hoặc gọi 1800.6868 nhé!";
+          }
+        }
+        return;
+      }
+
       const btn = e.target.closest(".hp-ai-add-cart-btn[data-add-cart-id]");
       if (!btn || btn.disabled) return;
       const maSP = btn.getAttribute("data-add-cart-id");

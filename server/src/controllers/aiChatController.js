@@ -260,21 +260,37 @@ function selectRelevantProducts(allProducts, userMessage) {
     "khong", "nao", "gia", "bao", "nhieu", "tu", "van", "giup", "duoi",
     "tren", "trieu", "dong", "vnd", "san", "pham", "may", "loai", "tot",
     "nhat", "va", "voi", "hay", "la", "cua", "tai", "shop", "hp", "store",
-    "so", "sanh", "re", "dat", "cao", "thap", "ban", "chay", "hot", "moi",
-    "nhung", "cac", "cai", "chiec", "tam", "khoang", "toi", "da", "nua",
+    "so", "sanh", "re", "dat", "cao", "thap", "chay", "hot", "moi",
+    "nhung", "cac", "cai", "chiec", "tam", "khoang", "da", "nua",
+    "hom", "nay", "ngay", "mai", "qua", "the", "sao", "nhu", "thoi", "tiet",
+    "troi", "nang", "gio", "lanh", "nong", "lam", "gi", "dau", "khi", "ma",
+    "vi", "de", "duoc", "rat", "qua", "nhieu", "it", "nguoi", "biet", "noi",
+    "chuyen", "ke", "xem", "thu", "an", "uong", "di", "choi", "phim", "nhac",
   ]);
 
   const tokens = normMsg
     .split(/[^a-z0-9]+/)
     .filter((w) => w.length >= 2 && !stopWords.has(w));
 
+  const hasWord = (text, word) => {
+    const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`).test(text);
+  };
+
+  let anyDirectNameMatch = false;
   const scored = poolByPrice.map((p) => {
-    const haystack = normalizeVi(
-      `${p.tensp || ""} ${p.tendanhmuc || ""} ${p.madanhmuc || ""} ${p.mota || ""}`,
+    const nameAndCat = normalizeVi(
+      `${p.tensp || ""} ${p.tendanhmuc || ""} ${p.madanhmuc || ""}`,
     );
+    const descNorm = normalizeVi(p.mota || "");
     let score = 0;
     for (const tk of tokens) {
-      if (haystack.includes(tk)) score += 10;
+      if (hasWord(nameAndCat, tk)) {
+        score += 15;
+        anyDirectNameMatch = true;
+      } else if (tk.length >= 4 && hasWord(descNorm, tk)) {
+        score += 4;
+      }
     }
     if (Number(p.soluongton || 0) > 0) score += 2;
     return { product: p, score };
@@ -292,9 +308,8 @@ function selectRelevantProducts(allProducts, userMessage) {
     return Number(b.product.tongdaban || 0) - Number(a.product.tongdaban || 0);
   });
 
-  const hasTokenMatch = scored.some((x) => x.score >= 10);
   const hasDirectMatch =
-    hasTokenMatch ||
+    anyDirectNameMatch ||
     matchedCategories.length > 0 ||
     Boolean(minPrice || maxPrice) ||
     wantsCheapest ||
@@ -557,6 +572,15 @@ function buildLocalFallbackReply(
   history = [],
 ) {
   const norm = normalizeVi(userMessage);
+
+  // 0.00 Chặn sớm các câu hỏi rõ ràng ngoài phạm vi cửa hàng (thời tiết, bóng đá, phim, ăn uống, bài tập...)
+  const isExplicitOffTopic =
+    /(?:thoi tiet|troi mua|troi nang|du bao|nhiet do|an gi|uong gi|mon an|bong da|ty so|xo so|ket qua xo so|xem phim|nghe nhac|ke chuyen cuoi|chuyen cuoi|nguoi yeu|tinh yeu|giai toan|lam bai tap|chinh tri|chung khoan|bitcoin|vang hom nay)/.test(
+      norm,
+    ) && !hasDirectMatch;
+  if (isExplicitOffTopic) {
+    return "Mình là **Trợ lý AI chuyên tư vấn mua sắm của HP STORE** nên không nắm được thông tin thời tiết hay các chủ đề ngoài cửa hàng nhé 😅\n\nNhưng nếu bạn cần tìm **Điện thoại, Laptop, Phụ kiện**, **so sánh 2 máy**, **kiểm tra tồn kho TP.HCM / Hà Nội** hay **săn mã giảm giá**, mình hỗ trợ được ngay! Bạn chọn nhanh 1 gợi ý bên dưới nhé 👇";
+  }
 
   // 0.0 Tra cứu điểm tích lũy & hạng thành viên HP Member
   if (isPointsQuery) {
