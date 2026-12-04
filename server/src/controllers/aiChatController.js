@@ -292,6 +292,15 @@ function selectRelevantProducts(allProducts, userMessage) {
     return Number(b.product.tongdaban || 0) - Number(a.product.tongdaban || 0);
   });
 
+  const hasTokenMatch = scored.some((x) => x.score >= 10);
+  const hasDirectMatch =
+    hasTokenMatch ||
+    matchedCategories.length > 0 ||
+    Boolean(minPrice || maxPrice) ||
+    wantsCheapest ||
+    wantsExpensive ||
+    wantsBestSeller;
+
   return {
     suggested: scored.slice(0, 4).map((x) => x.product),
     categoryMatchedAll: poolByCategory,
@@ -299,6 +308,7 @@ function selectRelevantProducts(allProducts, userMessage) {
     isExclusionQuery: false,
     relaxedPrice,
     priceIntent: { minPrice, maxPrice },
+    hasDirectMatch,
   };
 }
 
@@ -543,6 +553,8 @@ function buildLocalFallbackReply(
   isOrderQuery = false,
   userMemberInfo = null,
   isPointsQuery = false,
+  hasDirectMatch = true,
+  history = [],
 ) {
   const norm = normalizeVi(userMessage);
 
@@ -598,7 +610,68 @@ function buildLocalFallbackReply(
     return "Hiện tại cửa hàng đang cập nhật thêm mã Voucher mới. Bạn vẫn có thể dùng **điểm tích lũy HP Member** để giảm giá khi thanh toán nhé!";
   }
 
-  // 1. Hướng dẫn sử dụng website
+  // 1. Hướng dẫn sử dụng website & FAQ thực tế của HP STORE
+  if (/^(cam on|thank|tks|ok cam on|oke cam on|tam biet|bye|hen gap lai)\b/.test(norm)) {
+    return "Không có gì ạ! Rất vui được hỗ trợ bạn tại **HP STORE** 😊 Khi nào cần tư vấn sản phẩm, kiểm tra tồn kho chi nhánh hay săn mã giảm giá, cứ nhắn mình nhé!";
+  }
+  if (/nhan vien|gap tu van|ho tro truc tiep|so dien thoai|hotline|tong dai|khieu nai|lien he/.test(norm)) {
+    return "Bạn có thể liên hệ trực tiếp đội ngũ tư vấn **HP STORE** qua:\n- 📞 **Hotline miễn phí:** **1800.6868** (8:00 – 21:30 tất cả các ngày)\n- 🏢 **Chi nhánh 1 (TP.HCM):** 120 Nguyễn Thái Học, Q.1\n- 🏢 **Chi nhánh 2 (Hà Nội):** 250 Cầu Giấy, Q. Cầu Giấy\n\nNếu cần mình kiểm tra nhanh sản phẩm hoặc đơn hàng ngay tại đây, bạn cứ nhắn nhé!";
+  }
+  if (/mo cua|may gio|gio lam viec|dia chi|cua hang o dau|showroom|o dau/.test(norm) && !/con hang|ton kho|con may/.test(norm)) {
+    return "Hệ thống **HP STORE** mở cửa từ **8:00 – 21:30** hàng ngày (kể cả Thứ 7 & Chủ nhật):\n- 🏢 **Chi nhánh 1 (TP. Hồ Chí Minh):** 120 Nguyễn Thái Học, Quận 1\n- 🏢 **Chi nhánh 2 (Hà Nội):** 250 Cầu Giấy, Quận Cầu Giấy\n- 🏭 **Kho Tổng Trung Tâm:** Điều phối giao nhanh toàn quốc\n- 🚚 **Giao siêu tốc 2h** nội thành TP.HCM & Hà Nội (miễn phí đơn từ **300.000đ**).";
+  }
+  if (/vat|hoa don do|xuat hoa don/.test(norm)) {
+    return "Tất cả sản phẩm tại **HP STORE** đều là hàng chính hãng **100% và hỗ trợ xuất hóa đơn VAT đầy đủ**. Với đơn đã hoàn tất, bạn có thể vào mục **Đơn hàng → Xuất hóa đơn** để tải/in hóa đơn ngay lập tức nhé!";
+  }
+  if (/thu cu|doi moi|trade in|len doi/.test(norm)) {
+    return "**HP STORE** có chương trình **Thu cũ đổi mới trợ giá lên đến 5.000.000đ** (áp dụng cho iPhone, Samsung, MacBook, Laptop chính hãng). Bạn chỉ cần mang máy đến **Chi nhánh 1 (TP.HCM)** hoặc **Chi nhánh 2 (Hà Nội)** để kỹ thuật viên định giá trực tiếp trong 10 phút nhé!";
+  }
+
+  // Kiểm tra tồn kho theo chi nhánh cụ thể ("TP.HCM còn iPhone không?", "Hà Nội còn laptop nào?")
+  const branchAskMatch = norm.match(
+    /(tp\s*hcm|ho chi minh|sai gon|chi nhanh 1|ha noi|cau giay|chi nhanh 2|kho tong)/,
+  );
+  if (branchAskMatch && /con|ton|kho|co hang|san hang|ban/.test(norm)) {
+    const rawBranch = branchAskMatch[1];
+    let branchKey = "khoTong";
+    let branchTitle = "Kho Tổng Trung Tâm";
+    if (/hcm|ho chi minh|sai gon|chi nhanh 1/.test(rawBranch)) {
+      branchKey = "cn1_HCM";
+      branchTitle = "Chi nhánh 1 (TP. Hồ Chí Minh)";
+    } else if (/ha noi|cau giay|chi nhanh 2/.test(rawBranch)) {
+      branchKey = "cn2_HaNoi";
+      branchTitle = "Chi nhánh 2 (Hà Nội)";
+    }
+
+    const basePool =
+      matchedCategoryLabels.length > 0 && categoryMatchedAll.length > 0
+        ? categoryMatchedAll
+        : hasDirectMatch && suggested.length > 0
+          ? suggested
+          : allProducts;
+    const inBranch = basePool.filter(
+      (p) => Number(p.branchStock?.[branchKey] || 0) > 0,
+    );
+
+    if (inBranch.length > 0) {
+      const bLines = inBranch.slice(0, 4).map((p, idx) => {
+        const qty = Number(p.branchStock?.[branchKey] || 0);
+        return `${idx + 1}. **${p.tensp}** — **${Number(p.giaban || 0).toLocaleString("vi-VN")}đ** (sẵn **${qty} SP** tại đây)`;
+      });
+      return `Tại **${branchTitle}** hiện đang có sẵn **${inBranch.length} mẫu** phù hợp (hỗ trợ giao siêu tốc 2h):\n\n${bLines.join("\n")}\n\nBạn có thể chọn **${branchTitle}** ngay trên thanh Header để đặt mua và nhận hàng nhanh nhất nhé!`;
+    }
+    return `Hiện tại **${branchTitle}** đang tạm hết mẫu bạn hỏi, nhưng các kho khác trong hệ thống vẫn có thể điều chuyển nhanh trong 1–2 ngày. Bạn muốn mình kiểm tra sang **Kho Tổng** hoặc chi nhánh còn lại không?`;
+  }
+
+  // Tính trả góp 0% chi tiết (6 / 9 / 12 tháng) nếu khách hỏi về 1 sản phẩm cụ thể
+  if (/tra gop/.test(norm) && (focusedProduct || (hasDirectMatch && suggested.length > 0))) {
+    const prod = focusedProduct || suggested[0];
+    const price = Number(prod.giaban || 0);
+    if (price > 0) {
+      return `Bảng ước tính **trả góp 0% lãi suất** cho **${prod.tensp}** (**${price.toLocaleString("vi-VN")}đ**):\n- Kỳ hạn **6 tháng:** ~ **${Math.round(price / 6).toLocaleString("vi-VN")}đ / tháng**\n- Kỳ hạn **9 tháng:** ~ **${Math.round(price / 9).toLocaleString("vi-VN")}đ / tháng**\n- Kỳ hạn **12 tháng:** ~ **${Math.round(price / 12).toLocaleString("vi-VN")}đ / tháng**\n\n*(Có thể áp thêm mã Voucher hoặc đổi điểm HP Member tại trang Thanh toán để giảm thêm chi phí!)*`;
+    }
+  }
+
   if (/huong dan|cach mua|cach dat|dat hang the nao|su dung web|dung web|lam sao mua/.test(norm)) {
     return "Để đặt hàng trên **HP STORE**, bạn chỉ cần làm theo 4 bước rất nhanh:\n1. Chọn sản phẩm và bấm **Thêm vào giỏ** (hoặc **Mua ngay**).\n2. Vào **Giỏ hàng** → bấm **Thanh toán**.\n3. Nhập địa chỉ nhận hàng, chọn/nhập **Mã giảm giá (Voucher)** (như `HPWELCOME10`, `HPSTORE200K`) và chọn **COD** hoặc **Chuyển khoản QR**.\n4. Bấm **Xác nhận đặt hàng** — hệ thống sẽ gửi email xác nhận và bạn có thể theo dõi tiến độ ở mục **Đơn hàng** nhé! 😊";
   }
@@ -744,6 +817,26 @@ function buildLocalFallbackReply(
       return `Hiện tại **HP STORE** chưa có mẫu **${catText}** nào nằm đúng tầm giá bạn yêu cầu. Mẫu **${catText}** giá tốt nhất hiện có là **${cheapest.tensp}** (**${Number(cheapest.giaban).toLocaleString("vi-VN")}đ**). Bạn có muốn mình tư vấn thêm về mẫu này không?`;
     }
     return `Hiện tại mình chưa tìm thấy mẫu **${catText}** nào khớp đúng yêu cầu trong kho HP STORE. Bạn thử đổi tầm giá hoặc tên dòng máy khác để mình kiểm tra giúp nhé!`;
+  }
+
+  // Nếu khách hỏi quá chung chung ("tư vấn giúp mình", "mua gì bây giờ") mà chưa nêu loại máy / tầm giá -> hỏi ngược làm rõ nhu cầu
+  if (
+    !hasDirectMatch &&
+    /(?:tu van|goi y|mua gi|nen mua gi|shop co gi|ban gi)/.test(norm)
+  ) {
+    return "Để mình lọc đúng mẫu **ưng ý & vừa túi tiền nhất**, bạn cho mình biết thêm 2 ý ngắn nhé:\n1. Bạn đang tìm **Điện thoại**, **Laptop**, **Máy tính bảng** hay **Phụ kiện / Tai nghe**?\n2. Ngân sách dự kiến khoảng **bao nhiêu triệu** (VD: *dưới 15 triệu*, *20–30 triệu*)?\n\nBạn cũng có thể bấm nhanh các nút gợi ý ngay bên dưới khung chat! 😊";
+  }
+
+  // Chống lặp & xử lý lịch sự khi câu hỏi ngoài phạm vi hoặc chưa nhận diện được sản phẩm nào
+  if (!hasDirectMatch) {
+    const lastBotText = Array.isArray(history)
+      ? [...history].reverse().find((m) => m?.role === "model")?.text || ""
+      : "";
+    const alreadyUnknown = lastBotText.includes("chưa hiểu rõ yêu cầu");
+    if (alreadyUnknown) {
+      return "Xin lỗi bạn, câu hỏi này nằm ngoài dữ liệu tư vấn tự động của mình 😅 Bạn vui lòng nhắn cụ thể hơn (VD: *\"Laptop gaming dưới 30 triệu\"*, *\"So sánh iPhone 15 và S24\"*, *\"Kiểm tra đơn hàng\"*) hoặc gọi **Hotline 1800.6868** để gặp nhân viên hỗ trợ trực tiếp nhé!";
+    }
+    return "Mình chưa hiểu rõ yêu cầu này hoặc nội dung nằm ngoài phạm vi tư vấn của **HP STORE** 😊\n\nMình có thể hỗ trợ bạn cực nhanh các việc sau:\n- 🔍 **Tư vấn & lọc sản phẩm** theo nhu cầu (*gaming, văn phòng, chụp ảnh*) hoặc tầm giá\n- ⚖️ **So sánh 2 sản phẩm** & **tính trả góp 0%**\n- 🏪 **Kiểm tra tồn kho** tại TP.HCM, Hà Nội, Kho Tổng\n- 🎟️ **Tra mã giảm giá, điểm HP Member & tiến độ đơn hàng**\n\nBạn thử chọn nhanh một gợi ý bên dưới hoặc nhắn cụ thể hơn giúp mình nhé!";
   }
 
   const priceNote =
@@ -1292,6 +1385,13 @@ const aiChatController = {
       let reply = geminiResult?.text || null;
       let source = geminiResult ? `gemini:${geminiResult.model}` : "smart-fallback";
 
+      const isUnknownOrClarify =
+        !selection.hasDirectMatch &&
+        !isExclusionQuery &&
+        !isCompareQuery(norm) &&
+        !detectUsageNeed(norm) &&
+        !focusedProduct;
+
       if (!reply) {
         reply = buildLocalFallbackReply(
           message,
@@ -1308,32 +1408,64 @@ const aiChatController = {
           isOrderQuery,
           userMemberInfo,
           false,
+          selection.hasDirectMatch,
+          history,
         );
       }
 
       const isGuideOrPolicyOrGreeting =
         isOrderQuery ||
-        /^(xin chao|chao|hello|hi|alo|cam on|thank)/.test(norm) ||
-        /(?:huong dan|cach mua|cach dat|su dung web|dung web|huy don|theo doi don|xem don|hoa don|doi mat khau|quen mat khau|otp|dang ky|tai khoan|ho so|voucher|ma giam gia|khuyen mai)/.test(
+        isUnknownOrClarify ||
+        /^(xin chao|chao|hello|hi|alo|cam on|thank|tks|ok|tam biet|bye)/.test(norm) ||
+        /(?:huong dan|cach mua|cach dat|su dung web|dung web|huy don|theo doi don|xem don|hoa don|doi mat khau|quen mat khau|otp|dang ky|tai khoan|ho so|voucher|ma giam gia|khuyen mai|mo cua|may gio|dia chi|cua hang o dau|vat|thu cu|doi moi|hotline|tong dai|nhan vien)/.test(
           norm,
         ) ||
         (/bao hanh|giao hang|van chuyen|thanh toan|tra gop/.test(norm) &&
           !/iphone|samsung|laptop|macbook|tai nghe|dong ho|tablet|trieu|ngoai|con ban/.test(norm));
 
+      const finalProducts = isGuideOrPolicyOrGreeting
+        ? []
+        : suggested.map((p) => ({
+            masp: p.masp,
+            tensp: p.tensp,
+            giaban: Number(p.giaban || 0),
+            hinhanh: p.hinhanh || "",
+            tendanhmuc: p.tendanhmuc || "",
+            soluongton: Math.round(Number(p.soluongton || 0)),
+          }));
+
+      // Gợi ý câu hỏi tiếp theo động (Dynamic Quick Replies) theo đúng ngữ cảnh vừa trả lời
+      let quickReplies = [
+        { label: "💻 Laptop Gaming", query: "Tư vấn laptop gaming giúp mình" },
+        { label: "📱 Điện thoại chụp ảnh đẹp", query: "Điện thoại nào chụp ảnh đẹp?" },
+        { label: "🎟️ Mã giảm giá", query: "Shop đang có mã giảm giá nào?" },
+        { label: "📦 Đơn của tôi", query: "Kiểm tra đơn hàng của tôi" },
+      ];
+
+      if (finalProducts.length >= 2) {
+        const p1 = finalProducts[0].tensp.split(" ").slice(0, 3).join(" ");
+        const p2 = finalProducts[1].tensp.split(" ").slice(0, 3).join(" ");
+        quickReplies = [
+          { label: `⚖️ So sánh 2 mẫu đầu`, query: `So sánh ${p1} và ${p2}` },
+          { label: "💳 Tính trả góp 0%", query: `Tính trả góp 0% cho ${p1}` },
+          { label: "🏪 Kho TP.HCM còn không?", query: `TP.HCM còn ${p1} không?` },
+          { label: "🎟️ Áp mã giảm giá", query: "Shop đang có mã giảm giá nào?" },
+        ];
+      } else if (isUnknownOrClarify) {
+        quickReplies = [
+          { label: "💻 Tư vấn Laptop", query: "Tư vấn laptop văn phòng cho sinh viên" },
+          { label: "📱 Tư vấn Điện thoại", query: "Tư vấn điện thoại chụp ảnh đẹp" },
+          { label: "📍 Địa chỉ & Giờ mở cửa", query: "Địa chỉ cửa hàng và giờ mở cửa?" },
+          { label: "📞 Gặp nhân viên", query: "Cho mình số hotline gặp nhân viên tư vấn" },
+        ];
+      }
+
       return res.status(200).json({
         success: true,
         reply,
         source,
-        products: isGuideOrPolicyOrGreeting
-          ? []
-          : suggested.map((p) => ({
-              masp: p.masp,
-              tensp: p.tensp,
-              giaban: Number(p.giaban || 0),
-              hinhanh: p.hinhanh || "",
-              tendanhmuc: p.tendanhmuc || "",
-              soluongton: Math.round(Number(p.soluongton || 0)),
-            })),
+        products: finalProducts,
+        quickReplies,
       });
     } catch (error) {
       console.error("🔥 Lỗi AI Chat Controller:", error);

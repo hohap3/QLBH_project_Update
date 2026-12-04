@@ -613,6 +613,18 @@ export function initAiChatWidget() {
         const products = res.data?.products || [];
         appendBotBubble(reply, products);
 
+        // Cập nhật các nút gợi ý câu hỏi tiếp theo động theo ngữ cảnh
+        const nextChips = res.data?.quickReplies;
+        if (Array.isArray(nextChips) && nextChips.length > 0 && quickChips) {
+          quickChips.innerHTML = nextChips
+            .slice(0, 4)
+            .map(
+              (c) =>
+                `<button type="button" class="hp-ai-chip" data-q="${escapeHtml(c.query || c.label)}">${escapeHtml(c.label)}</button>`,
+            )
+            .join("");
+        }
+
         savedMessages.push({ role: "user", text: clean });
         savedMessages.push({ role: "model", text: reply, products });
         savedMessages = savedMessages.slice(-20);
