@@ -1,63 +1,128 @@
-<main class="container-fluid py-4 px-4">
-  <div class="d-flex justify-content-between align-items-center mb-4">
-    <h3 class="fw-bold text-dark">
-      <i class="fa-solid fa-users-gear me-2 text-primary"></i>Quản Lý Nhân Sự & Phân Quyền
-    </h3>
-    <button class="btn btn-primary shadow-sm" id="btnAddEmployee">
-      <i class="fa-solid fa-user-plus me-2"></i>Thêm Nhân Viên Mới
-    </button>
+<main class="container-fluid py-4 px-3 px-md-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+      <h4 class="fw-bold text-dark mb-1">
+        <i class="fa-solid fa-users-gear me-2 text-primary"></i>Quản Lý Nhân Sự &amp; Phân Quyền
+      </h4>
+      <small class="text-muted">Quản trị tài khoản nhân viên, bổ nhiệm quản lý chi nhánh và kiểm soát trạng thái làm việc</small>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <button type="button" class="btn btn-outline-success btn-sm px-3 py-2 fw-semibold shadow-sm rounded-3" id="btnExportEmployeesCsv">
+        <i class="fa-solid fa-file-excel me-1"></i> Xuất Excel
+      </button>
+      <button class="btn btn-primary btn-sm px-3 py-2 fw-semibold shadow-sm rounded-3" id="btnAddEmployee">
+        <i class="fa-solid fa-user-plus me-1"></i> Thêm Nhân Viên Mới
+      </button>
+    </div>
   </div>
 
-  <div class="row mb-4">
-    <div class="col-md-3">
-      <div
-        class="card p-3 border-0 border-start border-primary border-4 shadow-sm"
-      >
-        <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
-          Tổng số nhân sự
+  <!-- 4 Thẻ KPI Nhân sự cân đối -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+      <div class="card p-3 border-0 border-start border-primary border-4 shadow-sm rounded-4 bg-white h-100">
+        <div class="d-flex justify-content-between align-items-center">
+          <div>
+            <div class="text-muted small fw-semibold text-uppercase">Tổng nhân sự</div>
+            <div class="fs-4 mb-0 fw-bold text-dark mt-1" id="totalEmployees">0</div>
+          </div>
+          <span class="rounded-circle bg-primary bg-opacity-10 text-primary d-inline-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+            <i class="fa-solid fa-users"></i>
+          </span>
         </div>
-        <div class="h4 mb-0 font-weight-bold text-gray-800" id="totalEmployees">
-          0
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="card p-3 border-0 border-start border-success border-4 shadow-sm rounded-4 bg-white h-100">
+        <div class="d-flex justify-content-between align-items-center">
+          <div>
+            <div class="text-muted small fw-semibold text-uppercase">Đang hoạt động</div>
+            <div class="fs-4 mb-0 fw-bold text-success mt-1" id="kpiActiveEmployees">0</div>
+          </div>
+          <span class="rounded-circle bg-success bg-opacity-10 text-success d-inline-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+            <i class="fa-solid fa-user-check"></i>
+          </span>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="card p-3 border-0 border-start border-danger border-4 shadow-sm rounded-4 bg-white h-100">
+        <div class="d-flex justify-content-between align-items-center">
+          <div>
+            <div class="text-muted small fw-semibold text-uppercase">Đang bị khóa</div>
+            <div class="fs-4 mb-0 fw-bold text-danger mt-1" id="kpiLockedEmployees">0</div>
+          </div>
+          <span class="rounded-circle bg-danger bg-opacity-10 text-danger d-inline-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+            <i class="fa-solid fa-user-lock"></i>
+          </span>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="card p-3 border-0 border-start border-warning border-4 shadow-sm rounded-4 bg-white h-100">
+        <div class="d-flex justify-content-between align-items-center">
+          <div>
+            <div class="text-muted small fw-semibold text-uppercase">Admin / Quản lý</div>
+            <div class="fs-4 mb-0 fw-bold text-dark mt-1" id="kpiManagersCount">0</div>
+          </div>
+          <span class="rounded-circle bg-warning bg-opacity-10 text-warning d-inline-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+            <i class="fa-solid fa-crown"></i>
+          </span>
         </div>
       </div>
     </div>
   </div>
 
-  <div class="card mb-4 border-0 shadow-sm">
-    <div class="card-body">
-      <div class="row g-3">
-        <div class="col-md-9">
+  <!-- Thanh Tìm kiếm & Bộ lọc đa chiều -->
+  <div class="card mb-4 border-0 shadow-sm rounded-4 bg-white">
+    <div class="card-body p-3">
+      <div class="row g-2 align-items-center">
+        <div class="col-md-5">
           <div class="input-group">
-            <span class="input-group-text bg-white border-end-0"
-              ><i class="fa-solid fa-magnifying-glass text-muted"></i
-            ></span>
+            <span class="input-group-text bg-white border-end-0 text-muted">
+              <i class="fa-solid fa-magnifying-glass"></i>
+            </span>
             <input
               type="text"
               id="searchEmployee"
-              class="form-control border-start-0"
+              class="form-control border-start-0 ps-0 shadow-none"
               placeholder="Tìm theo Mã, Tên đăng nhập, Họ tên, SĐT..."
             />
           </div>
         </div>
-        <div class="col-md-3">
-          <select class="form-select" id="filterStatus">
-            <option value="">-- Tất cả trạng thái --</option>
+        <div class="col-4 col-md-2">
+          <select class="form-select shadow-none" id="filterStatus">
+            <option value="">Tất cả trạng thái</option>
             <option value="1">Đang làm việc</option>
             <option value="0">Đang bị khóa</option>
+          </select>
+        </div>
+        <div class="col-4 col-md-2">
+          <select class="form-select shadow-none" id="filterRole">
+            <option value="ALL">Tất cả vai trò</option>
+            <option value="ADMIN">Quản trị viên</option>
+            <option value="MANAGER">Quản lý CN</option>
+            <option value="STAFF">Nhân viên</option>
+          </select>
+        </div>
+        <div class="col-4 col-md-3">
+          <select class="form-select shadow-none" id="filterEmpBranch">
+            <option value="ALL">Tất cả chi nhánh</option>
+            <option value="CN_CHINH">Kho Tổng (Hội sở)</option>
+            <option value="CN_1">Chi nhánh 1 (TP.HCM)</option>
+            <option value="CN_2">Chi nhánh 2 (Hà Nội)</option>
           </select>
         </div>
       </div>
     </div>
   </div>
 
-  <div class="table-container shadow-sm">
+  <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0">
         <thead class="table-light">
           <tr>
-            <th class="ps-4">Mã NV</th>
+            <th class="ps-4">Nhân viên</th>
             <th>Tài Khoản</th>
-            <th>Thông Tin Nhân Viên</th>
             <th>Vai Trò</th>
             <th>Chi Nhánh Công Tác</th>
             <th>Liên Hệ</th>
@@ -67,7 +132,7 @@
         </thead>
         <tbody id="employeeTableBody">
           <tr>
-            <td colspan="8" class="text-center py-5">
+            <td colspan="7" class="text-center py-5">
               <div class="spinner-border text-primary" role="status"></div>
               <p class="mt-2 mb-0 text-muted">
                 Đang tải danh sách nhân viên...
@@ -77,6 +142,7 @@
         </tbody>
       </table>
     </div>
+    <div id="employeePagination" class="d-flex justify-content-center py-3 border-top bg-white"></div>
   </div>
 </main>
 

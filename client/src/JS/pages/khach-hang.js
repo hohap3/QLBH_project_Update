@@ -13,6 +13,8 @@ export async function initCustomerManager() {
   const tableBody = document.getElementById("customerTableBody");
   const totalCountSpan = document.getElementById("totalCount");
   const searchInput = document.getElementById("searchKH");
+  const filterTierEl = document.getElementById("filterCustomerTier");
+  const filterStatusEl = document.getElementById("filterCustomerStatus");
   const btnExportCustomersCsv = document.getElementById(
     "btnExportCustomersCsv",
   );
@@ -121,6 +123,18 @@ export async function initCustomerManager() {
         if (totalCountSpan) {
           totalCountSpan.innerText = totalRecords; // Hiển thị tổng số khách hàng toàn hệ thống
         }
+        const kpiTotal = document.getElementById("kpiTotalCustomers");
+        const kpiVip = document.getElementById("kpiVipCustomers");
+        const kpiPts = document.getElementById("kpiTotalPoints");
+        if (kpiTotal) kpiTotal.innerText = Number(totalRecords || 0).toLocaleString("vi-VN");
+        if (kpiVip) {
+          const vipCount = currentTableData.filter((c) => Number(c.diemtichluy || 0) >= 100).length;
+          kpiVip.innerText = vipCount.toLocaleString("vi-VN");
+        }
+        if (kpiPts) {
+          const sumPts = currentTableData.reduce((s, c) => s + (Number(c.diemtichluy) || 0), 0);
+          kpiPts.innerText = `${sumPts.toLocaleString("vi-VN")} điểm`;
+        }
       } else {
         // Dự phòng nếu API cũ chưa thay đổi cấu trúc bọc
         const data = response.data.data || response.data;
@@ -165,41 +179,43 @@ export async function initCustomerManager() {
         const safeSDT = escapeHtml(kh.sdt || "");
         const isActive = kh.trangthai !== false;
 
+        const pts = Math.max(0, Number(kh.diemtichluy) || 0);
+        const tierBadge = isVip
+          ? `<span class="badge rounded-pill fw-semibold px-3 py-1" style="background-color: #fef3c7; color: #92400e; border: 1px solid #fcd34d; font-size: 12px;"><i class="fa-solid fa-crown me-1 text-warning"></i>VIP</span>`
+          : `<span class="badge rounded-pill fw-semibold px-3 py-1" style="background-color: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; font-size: 12px;">Thành viên</span>`;
+
         return `
-          <tr style="${!isActive ? "opacity: 0.6; background-color: #f8fafc;" : ""}">
-            <td>
-              <div class="d-flex align-items-center">
-                <div class="avatar-circle" style="background-color: ${bgColor}">${firstLetter}</div>
+          <tr style="${!isActive ? "opacity: 0.65; background-color: #f8fafc;" : ""}">
+            <td class="ps-4">
+              <div class="d-flex align-items-center gap-2">
+                <div class="avatar-circle flex-shrink-0" style="background-color: ${bgColor}">${firstLetter}</div>
                 <div>
-                  <div class="fw-bold mb-0">${safeName} ${!isActive ? '<span class="badge bg-danger ms-1" style="font-size: 10px;">Bị khóa</span>' : ""}</div>
+                  <div class="fw-bold mb-0 text-dark">${safeName} ${!isActive ? '<span class="badge bg-danger ms-1" style="font-size: 10px;">Bị khóa</span>' : ""}</div>
                   <small class="text-muted">ID: #${safeMaKH}</small>
                 </div>
               </div>
             </td>
             <td>
               <div class="text-muted small">${safeEmail}</div>
-              <div class="fw-medium small">${safeSDT}</div>
+              <div class="fw-medium small text-dark">${safeSDT || "—"}</div>
             </td>
             <td>
-              <div class="fw-bold text-dark">${kh.tongdonhang || 0} <small class="text-muted">đơn</small></div>
-              <small class="text-success fw-semibold">🪙 ${kh.diemtichluy || 0}đ</small>
+              <div class="fw-bold text-dark">${kh.tongdonhang || 0} <small class="text-muted fw-normal">đơn</small></div>
+              <small class="text-primary fw-semibold"><i class="fa-solid fa-star text-warning me-1"></i>${pts.toLocaleString("vi-VN")} điểm</small>
             </td>
             <td><span class="text-muted small">${donGanNhat}</span></td>
-            <td>
-              <span class="badge rounded-pill ${isVip ? "badge-vip" : "badge-normal"}">
-                ${isVip ? '<i class="fa-solid fa-crown me-1"></i> VIP' : "Thường"}
-              </span>
-            </td>
-            <td class="text-center">
-              <button type="button" class="btn-action btn-view action-view-detail" data-id="${safeMaKH}" title="Xem chi tiết & Lịch sử">
-                <i class="fa-regular fa-eye"></i>
-              </button>
-               
-              <button type="button" class="btn-action ${isActive ? "btn-lock text-danger" : "btn-unlock text-success"} action-toggle-status" 
-                      data-id="${safeMaKH}" data-active="${isActive}"
-                      title="${isActive ? "Khóa tài khoản" : "Mở khóa tài khoản"}">
-                <i class="fa-solid ${isActive ? "fa-user-slash" : "fa-user-check"}"></i>
-              </button>
+            <td>${tierBadge}</td>
+            <td class="text-center pe-4">
+              <div class="d-inline-flex align-items-center gap-1">
+                <button type="button" class="btn btn-sm btn-outline-primary action-view-detail" data-id="${safeMaKH}" title="Xem chi tiết & Lịch sử">
+                  <i class="fa-regular fa-eye"></i>
+                </button>
+                <button type="button" class="btn btn-sm ${isActive ? "btn-outline-danger" : "btn-outline-success"} action-toggle-status" 
+                        data-id="${safeMaKH}" data-active="${isActive}"
+                        title="${isActive ? "Khóa tài khoản" : "Mở khóa tài khoản"}">
+                  <i class="fa-solid ${isActive ? "fa-user-slash" : "fa-user-check"}"></i>
+                </button>
+              </div>
             </td>
           </tr>
         `;
@@ -245,23 +261,37 @@ export async function initCustomerManager() {
   };
 
   /**
-   * 3. Tìm kiếm khách hàng (Lọc thời gian thực trên 10 dòng của trang hiện hành)
+   * 3. Tìm kiếm & Lọc khách hàng theo từ khóa, hạng thành viên và trạng thái
    */
-  searchInput.addEventListener("input", (e) => {
-    const keyword = e.target.value.toLowerCase().trim();
+  const applyLocalCustomerFilters = () => {
+    const keyword = (searchInput?.value || "").toLowerCase().trim();
+    const tier = filterTierEl?.value || "ALL";
+    const status = filterStatusEl?.value || "ALL";
 
-    // Lọc trực tiếp trên mảng dữ liệu gốc của trang để tránh làm hỏng cấu trúc DOM
     const filtered = currentTableData.filter((kh) => {
-      return (
+      const matchText =
+        !keyword ||
         (kh.hoten && kh.hoten.toLowerCase().includes(keyword)) ||
         (kh.makh && kh.makh.toLowerCase().includes(keyword)) ||
         (kh.sdt && kh.sdt.includes(keyword)) ||
-        (kh.email && kh.email.toLowerCase().includes(keyword))
-      );
+        (kh.email && kh.email.toLowerCase().includes(keyword));
+      const isVip = Number(kh.diemtichluy || 0) >= 100;
+      const matchTier =
+        tier === "ALL" || (tier === "VIP" && isVip) || (tier === "NORMAL" && !isVip);
+      const isActive = kh.trangthai !== false;
+      const matchStatus =
+        status === "ALL" ||
+        (status === "ACTIVE" && isActive) ||
+        (status === "LOCKED" && !isActive);
+      return matchText && matchTier && matchStatus;
     });
 
     renderTable(filtered);
-  });
+  };
+
+  if (searchInput) searchInput.addEventListener("input", applyLocalCustomerFilters);
+  if (filterTierEl) filterTierEl.addEventListener("change", applyLocalCustomerFilters);
+  if (filterStatusEl) filterStatusEl.addEventListener("change", applyLocalCustomerFilters);
 
   /**
    * 4. Khóa / Mở khóa tài khoản khách hàng

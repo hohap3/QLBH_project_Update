@@ -3,24 +3,29 @@ import Swal from "sweetalert2";
 import { Modal } from "bootstrap";
 import { BASE_URL } from "/src/JS/common/header";
 import { renderAdminPagination } from "/src/JS/common/pagination";
+import { exportToExcelCsv } from "/src/JS/common/exportCsv";
 
 let employeeModal;
 let roleModal;
 let currentEditId = null;
 let currentPage = 1;
 const limitPerPage = 10;
-
-function getAuthHeaders() {
-  const token = localStorage.getItem("token");
-  return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
-}
+let currentEmployeeRows = [];
 
 function getCurrentUser() {
   try {
-    return JSON.parse(localStorage.getItem("user") || "{}");
+    return JSON.parse(
+      localStorage.getItem("hpstore_user") || localStorage.getItem("user") || "{}",
+    );
   } catch (e) {
     return {};
   }
+}
+
+function getAuthHeaders() {
+  const user = getCurrentUser();
+  const token = user?.token || localStorage.getItem("token");
+  return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -35,6 +40,9 @@ export async function initEmployeeManager() {
   const btnAddEmployee = document.getElementById("btnAddEmployee");
   const searchInput = document.getElementById("searchEmployee");
   const filterStatus = document.getElementById("filterStatus");
+  const filterRole = document.getElementById("filterRole");
+  const filterEmpBranch = document.getElementById("filterEmpBranch");
+  const btnExportEmployeesCsv = document.getElementById("btnExportEmployeesCsv");
   const totalCount = document.getElementById("totalEmployees");
   const usernameWrapper = document.getElementById("usernameWrapper");
   const passwordWrapper = document.getElementById("passwordWrapper");
@@ -88,12 +96,26 @@ export async function initEmployeeManager() {
       });
 
       if (res.data.success) {
-        renderTable(res.data.data);
-
+        currentEmployeeRows = res.data.data || [];
         const paginationInfo = res.data.pagination || {};
         if (totalCount) {
-          totalCount.innerText = paginationInfo.totalItems || res.data.data.length;
+          totalCount.innerText = paginationInfo.totalItems || currentEmployeeRows.length;
         }
+        const activeEl = document.getElementById("kpiActiveEmployees");
+        const lockedEl = document.getElementById("kpiLockedEmployees");
+        const mgrEl = document.getElementById("kpiManagersCount");
+        const activeCount = currentEmployeeRows.filter(
+          (n) => n.trangthai === "HOAT_DONG" || n.trangthai === true || n.trangthai === "1",
+        ).length;
+        const lockedCount = currentEmployeeRows.length - activeCount;
+        const mgrCount = currentEmployeeRows.filter((n) =>
+          ["ADMIN", "MANAGER"].includes(String(n.mavaitro || "").toUpperCase()),
+        ).length;
+        if (activeEl) activeEl.innerText = activeCount.toLocaleString("vi-VN");
+        if (lockedEl) lockedEl.innerText = lockedCount.toLocaleString("vi-VN");
+        if (mgrEl) mgrEl.innerText = mgrCount.toLocaleString("vi-VN");
+
+        applyLocalEmployeeFilters();
 
         renderPagination(
           paginationInfo.totalPages || 1,
@@ -103,9 +125,60 @@ export async function initEmployeeManager() {
       }
     } catch (err) {
       console.error("Lỗi lấy danh sách nhân viên:", err);
-      tableBody.innerHTML = `<tr><td colspan="8" class="text-center text-danger py-4">Không thể kết nối API danh sách nhân viên</td></tr>`;
+      tableBody.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-4">Không thể kết nối API danh sách nhân viên</td></tr>`;
     }
   };
+
+  const applyLocalEmployeeFilters = () => {
+    const roleVal = filterRole?.value || "ALL";
+    const branchVal = filterEmpBranch?.value || "ALL";
+    const filtered = currentEmployeeRows.filter((nv) => {
+      const rUpper = String(nv.mavaitro || "").toUpperCase();
+      const matchRole =
+        roleVal === "ALL" ||
+        (roleVal === "STAFF"
+          ? !["ADMIN", "MANAGER"].includes(rUpper)
+          : rUpper === roleVal);
+      const bCode = String(nv.machinhanh || "CN_CHINH").toUpperCase();
+      const matchBranch = branchVal === "ALL" || bCode === branchVal;
+      return matchRole && matchBranch;
+    });
+    renderTable(filtered);
+  };
+
+  if (btnExportEmployeesCsv) {
+    btnExportEmployeesCsv.onclick = () => {
+      if (!currentEmployeeRows.length) {
+        Swal.fire("Thông báo", "Chưa có dữ liệu nhân sự để xuất.", "info");
+        return;
+      }
+      exportToExcelCsv({
+        filename: "HPSTORE_DanhSachNhanSu",
+        headers: [
+          "Mã NV",
+          "Tài khoản",
+          "Họ và tên",
+          "Vai trò",
+          "Chi nhánh",
+          "Số điện thoại",
+          "Email",
+          "Trạng thái",
+        ],
+        rows: currentEmployeeRows.map((nv) => [
+          nv.mand || "",
+          nv.tendangnhap || "",
+          nv.hoten || "",
+          nv.mavaitro || "",
+          nv.tenchinhanh || "Toàn hệ thống (Hội sở)",
+          nv.sdt || "",
+          nv.email || "",
+          nv.trangthai === "HOAT_DONG" || nv.trangthai === true || nv.trangthai === "1"
+            ? "Hoạt động"
+            : "Đang khóa",
+        ]),
+      });
+    };
+  }
 
   const escapeHtml = (val) =>
     String(val ?? "")
@@ -115,83 +188,93 @@ export async function initEmployeeManager() {
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
 
-  // 2. Render bảng danh sách nhân sự (Có chống XSS cho toàn bộ dữ liệu)
+  const empAvatarColors = ["#2563eb", "#7c3aed", "#059669", "#ea580c", "#0ea5e9", "#334155"];
+
+  // 2. Render bảng danh sách nhân sự (Có Avatar + chống XSS cho toàn bộ dữ liệu)
   const renderTable = (data) => {
     if (!data || data.length === 0) {
-      tableBody.innerHTML = `<tr><td colspan="8" class="text-center py-4 text-muted">Chưa có nhân viên nào trong hệ thống</td></tr>`;
+      tableBody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-muted">Không tìm thấy nhân sự nào khớp bộ lọc</td></tr>`;
       return;
     }
 
     tableBody.innerHTML = data
-      .map((nv) => {
+      .map((nv, idx) => {
         const roleUpper = (nv.mavaitro || "").toUpperCase();
-        let roleBadge = `<span class="badge bg-secondary-subtle text-secondary border border-secondary px-2 py-1"><i class="fa-solid fa-user me-1"></i> Nhân viên</span>`;
+        let roleBadge = `<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-2 py-1"><i class="fa-solid fa-user me-1"></i>Nhân viên</span>`;
         if (roleUpper === "ADMIN") {
-          roleBadge = `<span class="badge bg-danger-subtle text-danger border border-danger px-2 py-1"><i class="fa-solid fa-crown me-1"></i> Quản trị viên</span>`;
+          roleBadge = `<span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1"><i class="fa-solid fa-crown me-1"></i>Quản trị viên</span>`;
         } else if (roleUpper === "MANAGER") {
-          roleBadge = `<span class="badge bg-primary-subtle text-primary border border-primary px-2 py-1"><i class="fa-solid fa-user-tie me-1"></i> Quản lý CN</span>`;
+          roleBadge = `<span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-1"><i class="fa-solid fa-user-tie me-1"></i>Quản lý CN</span>`;
         }
 
         const safeMaND = escapeHtml(nv.mand);
         const safeShortId = escapeHtml(String(nv.mand || "").slice(0, 8));
         const safeUsername = escapeHtml(nv.tendangnhap);
-        const safeHoten = nv.hoten ? escapeHtml(nv.hoten) : "<i>Chưa cập nhật</i>";
+        const rawHoten = nv.hoten ? String(nv.hoten).trim() : "";
+        const safeHoten = rawHoten ? escapeHtml(rawHoten) : "<i>Chưa cập nhật</i>";
+        const firstLetter = escapeHtml((rawHoten || nv.tendangnhap || "?").charAt(0).toUpperCase());
+        const avatarBg = empAvatarColors[idx % empAvatarColors.length];
         const safeDataName = escapeHtml(nv.hoten || nv.tendangnhap);
         const safeBranchText = escapeHtml(nv.tenchinhanh || "Toàn hệ thống (Hội sở)");
         const safeSDT = escapeHtml(nv.sdt || "N/A");
         const safeEmail = escapeHtml(nv.email || "N/A");
         const safeRole = escapeHtml(nv.mavaitro);
         const safeBranchCode = escapeHtml(nv.machinhanh || "CN_CHINH");
+        const isActive =
+          nv.trangthai === "HOAT_DONG" || nv.trangthai === true || nv.trangthai === "1";
 
         return `
-          <tr>
-            <td class="ps-4"><strong>${safeShortId}...</strong></td>
-            <td><span class="badge bg-light text-dark border">${safeUsername}</span></td>
-            <td><div class="fw-bold text-dark">${safeHoten}</div></td>
+          <tr style="${!isActive ? "opacity: 0.7; background-color: #f8fafc;" : ""}">
+            <td class="ps-4">
+              <div class="d-flex align-items-center gap-2">
+                <div class="rounded-circle text-white fw-bold d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px; background-color: ${avatarBg}; font-size: 14px;">
+                  ${firstLetter}
+                </div>
+                <div>
+                  <div class="fw-bold text-dark">${safeHoten}</div>
+                  <small class="text-muted" title="Mã đầy đủ: ${safeMaND}">ID: #${safeShortId}</small>
+                </div>
+              </div>
+            </td>
+            <td><span class="badge bg-light text-dark border px-2 py-1">${safeUsername}</span></td>
             <td>${roleBadge}</td>
-            <td><span class="badge bg-light text-secondary border">${safeBranchText}</span></td>
+            <td><span class="badge bg-light text-secondary border px-2 py-1">${safeBranchText}</span></td>
             <td>
-              <div class="small"><i class="fa-solid fa-phone me-1 text-muted"></i> ${safeSDT}</div>
-              <div class="small text-muted"><i class="fa-solid fa-envelope me-1"></i> ${safeEmail}</div>
+              <div class="small"><i class="fa-solid fa-phone me-1 text-muted"></i>${safeSDT}</div>
+              <div class="small text-muted"><i class="fa-solid fa-envelope me-1"></i>${safeEmail}</div>
             </td>
             <td>
               ${
-                nv.trangthai === "HOAT_DONG" || nv.trangthai === true || nv.trangthai === "1"
-                  ? `<span class="badge rounded-pill bg-success-subtle text-success border border-success px-2 py-1">
-                      <i class="fa-solid fa-circle-check me-1"></i> Hoạt động
+                isActive
+                  ? `<span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-2 py-1">
+                      <i class="fa-solid fa-circle-check me-1"></i>Hoạt động
                     </span>`
-                  : `<span class="badge rounded-pill bg-danger-subtle text-danger border border-danger px-2 py-1">
-                      <i class="fa-solid fa-circle-xmark me-1"></i> Đang khóa
+                  : `<span class="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">
+                      <i class="fa-solid fa-circle-xmark me-1"></i>Đang khóa
                     </span>`
               }
             </td>
             <td class="text-end pe-4">
-              <div class="d-flex justify-content-end gap-1 flex-wrap">
+              <div class="d-inline-flex justify-content-end gap-1 flex-nowrap">
                 ${
                   isSuperAdmin
-                    ? `<button class="btn btn-sm btn-outline-info btn-role" 
+                    ? `<button class="btn btn-sm btn-outline-info btn-role text-nowrap" 
                         data-id="${safeMaND}" 
                         data-name="${safeDataName}" 
                         data-role="${safeRole}" 
                         data-branch="${safeBranchCode}"
                         title="Ủy quyền Admin / Phân bổ Chi nhánh">
-                        <i class="fa-solid fa-shield-halved"></i> Phân quyền
+                        <i class="fa-solid fa-shield-halved me-1"></i>Phân quyền
                       </button>`
                     : ""
                 }
-                <button class="btn btn-sm btn-outline-primary btn-edit" data-id="${safeMaND}" title="Sửa thông tin">
-                  <i class="fa-regular fa-pen-to-square"></i> Sửa
+                <button class="btn btn-sm btn-outline-primary btn-edit text-nowrap" data-id="${safeMaND}" title="Sửa thông tin">
+                  <i class="fa-regular fa-pen-to-square me-1"></i>Sửa
                 </button>
                 <button class="btn btn-sm ${
-                  nv.trangthai === "HOAT_DONG" || nv.trangthai === true
-                    ? "btn-outline-warning"
-                    : "btn-outline-success"
-                } btn-toggle-status" data-id="${safeMaND}" data-status="${escapeHtml(nv.trangthai)}">
-                  <i class="fa-solid ${
-                    nv.trangthai === "HOAT_DONG" || nv.trangthai === true
-                      ? "fa-user-lock"
-                      : "fa-user-check"
-                  }"></i>
+                  isActive ? "btn-outline-warning" : "btn-outline-success"
+                } btn-toggle-status" data-id="${safeMaND}" data-status="${escapeHtml(nv.trangthai)}" title="${isActive ? "Khóa tài khoản" : "Mở khóa tài khoản"}">
+                  <i class="fa-solid ${isActive ? "fa-user-lock" : "fa-user-check"}"></i>
                 </button>
               </div>
             </td>
@@ -245,6 +328,8 @@ export async function initEmployeeManager() {
     };
   }
   if (filterStatus) filterStatus.onchange = handleFilter;
+  if (filterRole) filterRole.onchange = applyLocalEmployeeFilters;
+  if (filterEmpBranch) filterEmpBranch.onchange = applyLocalEmployeeFilters;
 
   // Submit form thêm/sửa nhân viên
   employeeForm.onsubmit = async (e) => {
