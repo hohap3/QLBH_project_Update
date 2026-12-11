@@ -131,19 +131,15 @@ async function handleLoginPage() {
   }
 
   document.getElementById("btnDemoAdmin")?.addEventListener("click", () => {
-    setDemoAccount("admin", "123456", "👑 Quản trị viên (Super Admin)");
-  });
-
-  document.getElementById("btnDemoManager")?.addEventListener("click", () => {
-    setDemoAccount("manager", "123456", "🏢 Quản lý chi nhánh (Store Manager)");
+    setDemoAccount("admin", "Phuc5123!", "👑 Quản trị viên (Super Admin)");
   });
 
   document.getElementById("btnDemoSales")?.addEventListener("click", () => {
-    setDemoAccount("nhanvien", "123456", "💼 Nhân viên bán hàng (Sales Staff)");
+    setDemoAccount("nhanvien04@hpstore.com", "Phuc5123!", "💼 Nhân viên bán hàng (Sales Staff)");
   });
 
   document.getElementById("btnDemoCustomer")?.addEventListener("click", () => {
-    setDemoAccount("khachhang", "123456", "👤 Khách hàng thành viên (Member)");
+    setDemoAccount("hohap7@gmail.com", "Phuc5123!", "👤 Khách hàng thành viên (Member)");
   });
 
   // Hiện/ẩn mật khẩu
