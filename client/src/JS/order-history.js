@@ -30,14 +30,32 @@ document.addEventListener("DOMContentLoaded", () => {
   const printBtn = document.getElementById("btn-print-invoice");
 
   if (!userData || !userData.token) {
-    Swal.fire({
-      title: "Quyền truy cập!",
-      text: "Bạn cần đăng nhập hệ thống để xem lịch sử đơn hàng.",
-      icon: "warning",
-      confirmButtonColor: "#6f42c1",
-    }).then(() => {
-      window.location.href = "/src/pages/login.html";
-    });
+    const sidebarUser = document.getElementById("sidebar-user-name");
+    if (sidebarUser) sidebarUser.innerText = "Khách chưa đăng nhập";
+    const textTotal = document.getElementById("total-display-text");
+    if (textTotal) textTotal.innerText = "Vui lòng đăng nhập để tra cứu";
+    const listContainer = document.getElementById("order-history-list");
+    if (listContainer) {
+      listContainer.innerHTML = `
+        <div class="text-center py-5 px-3 bg-white rounded-4 shadow-sm border">
+          <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary bg-opacity-10 text-primary mb-3" style="width: 68px; height: 68px; font-size: 1.8rem;">
+            <i class="fa-solid fa-bag-shopping"></i>
+          </div>
+          <h5 class="fw-bold text-dark mb-2">Đăng nhập để xem lịch sử đơn hàng</h5>
+          <p class="text-muted small mb-4 mx-auto" style="max-width: 420px;">
+            Theo dõi tiến độ giao hàng 5 bước, xuất hóa đơn, mua lại 1-click và gửi yêu cầu đổi trả / bảo hành ngay trên tài khoản HP STORE của bạn.
+          </p>
+          <div class="d-flex flex-wrap justify-content-center gap-2">
+            <a href="/src/pages/login.html" class="btn btn-primary px-4 py-2 fw-semibold rounded-pill">
+              <i class="fa-solid fa-right-to-bracket me-1"></i> Đăng nhập ngay
+            </a>
+            <a href="/index.html" class="btn btn-outline-secondary px-4 py-2 fw-semibold rounded-pill">
+              <i class="fa-solid fa-house me-1"></i> Về trang chủ
+            </a>
+          </div>
+        </div>
+      `;
+    }
     return;
   }
 

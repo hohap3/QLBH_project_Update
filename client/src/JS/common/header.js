@@ -403,7 +403,15 @@ export function checkLoginStatus() {
               localStorage.removeItem("hpstore_user");
               localStorage.removeItem("user");
               localStorage.removeItem("token");
-              window.location.reload();
+              const isProtectedPage =
+                /\/(order-history|hoso|checkout|dashboard|employeeManager)(\.html)?$/i.test(
+                  window.location.pathname || "",
+                );
+              if (isProtectedPage) {
+                window.location.href = "/index.html";
+              } else {
+                window.location.reload();
+              }
             }
           });
         });
