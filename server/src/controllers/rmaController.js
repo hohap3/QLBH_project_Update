@@ -100,6 +100,18 @@ class RmaController {
         });
       }
 
+      const rejectedCount = await RmaModel.countRejected(
+        String(maDonHang).trim(),
+        maSP ? String(maSP).trim() : null,
+      );
+      if (rejectedCount >= 2) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Yêu cầu đổi trả / bảo hành cho sản phẩm này đã bị từ chối tối đa 2 lần. Vui lòng liên hệ Hotline CSKH 1800.6868 để được kiểm tra trực tiếp!",
+        });
+      }
+
       const created = await RmaModel.create({
         maDonHang: String(maDonHang).trim(),
         maND: userId ? String(userId) : null,
@@ -218,6 +230,14 @@ class RmaController {
         return res.status(400).json({
           success: false,
           message: "Trạng thái cập nhật không hợp lệ!",
+        });
+      }
+
+      if (cleanStatus === "TU_CHOI" && String(phanHoiAdmin || "").trim().length < 8) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Khi từ chối yêu cầu, quản trị viên bắt buộc phải nhập lý do rõ ràng (tối thiểu 8 ký tự) để thông báo cho khách hàng!",
         });
       }
 

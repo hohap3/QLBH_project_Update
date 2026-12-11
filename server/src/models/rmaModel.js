@@ -98,6 +98,18 @@ class RmaModel {
     return res.rows[0] || null;
   }
 
+  static async countRejected(maDonHang, maSP = null) {
+    await this.ensureTable();
+    const res = await pool.query(
+      `SELECT COUNT(*)::int AS cnt FROM yeucau_doitra
+       WHERE madonhang = $1
+         AND COALESCE(masp, '') = COALESCE($2, '')
+         AND trangthai = 'TU_CHOI'`,
+      [maDonHang, maSP || null],
+    );
+    return parseInt(res.rows[0]?.cnt || 0, 10);
+  }
+
   static async create({
     maDonHang,
     maND,

@@ -526,12 +526,29 @@ function renderOrdersToUI(ordersList) {
                 .map((rma) => {
                   const st = RMA_STATUS_META[rma.trangthai] || RMA_STATUS_META.CHO_XU_LY;
                   const typeLabel = RMA_TYPE_LABELS[rma.loaiyeucau] || rma.loaiyeucau;
+                  const isRejected = rma.trangthai === "TU_CHOI";
+                  const rejectedTotal = orderRmas.filter((x) => x.trangthai === "TU_CHOI").length;
+                  const rejectedActions = isRejected
+                    ? `<div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                        ${
+                          rejectedTotal < 2
+                            ? `<button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 rounded-pill" style="font-size:0.76rem;" onclick="window.requestRmaForOrder('${order.madonhang}')">
+                                <i class="fa-solid fa-rotate-right me-1"></i>Gửi lại yêu cầu khác
+                              </button>`
+                            : ""
+                        }
+                        <a href="tel:18006868" class="btn btn-sm btn-outline-danger py-0 px-2 rounded-pill text-decoration-none" style="font-size:0.76rem;">
+                          <i class="fa-solid fa-phone me-1"></i>Khiếu nại / Hotline 1800.6868
+                        </a>
+                      </div>`
+                    : "";
                   return `
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 p-2 rounded-3 mb-1" style="background:${st.bg}; border:1px solid ${st.border}; font-size:0.84rem;">
                       <div>
                         <i class="fa-solid fa-shield-halved me-1" style="color:${st.color};"></i>
                         <strong>${typeLabel}</strong> (${rma.marma}) · <span class="text-muted">${rma.tensp || "Đơn hàng"}</span>
                         ${rma.phanhoi_admin ? `<div class="small mt-1 text-dark"><i class="fa-solid fa-reply me-1 text-primary"></i><strong>HP STORE phản hồi:</strong> ${rma.phanhoi_admin}</div>` : ""}
+                        ${rejectedActions}
                       </div>
                       <span class="badge rounded-pill fw-semibold" style="background:#ffffff; color:${st.color}; border:1px solid ${st.border};">${st.label}</span>
                     </div>

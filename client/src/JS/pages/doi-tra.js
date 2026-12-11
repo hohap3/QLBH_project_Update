@@ -238,6 +238,15 @@ export async function initRmaManager() {
       const trangThai = document.getElementById("rmaNewStatus").value;
       const phanHoiAdmin = document.getElementById("rmaAdminReply").value.trim();
 
+      if (trangThai === "TU_CHOI" && phanHoiAdmin.length < 8) {
+        Swal.fire(
+          "Thiếu lý do từ chối",
+          "Vui lòng nhập rõ lý do từ chối (ít nhất 8 ký tự) để khách hàng nắm được thông tin và hướng xử lý tiếp theo!",
+          "warning",
+        );
+        return;
+      }
+
       try {
         const res = await axios.put(
           `${BASE_URL}/rma/${encodeURIComponent(maRma)}/status`,
