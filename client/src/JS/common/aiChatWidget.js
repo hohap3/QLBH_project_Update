@@ -776,6 +776,13 @@ export function initAiChatWidget() {
       e.preventDefault();
       sendMessage(input.value);
     });
+
+    // Cho phép các tính năng khác (như Bảng so sánh sản phẩm) mở khung chat và gửi câu hỏi tự động
+    window.hpOpenAiWithQuery = (queryText) => {
+      panel.classList.add("open");
+      scrollBottom();
+      if (queryText) sendMessage(queryText);
+    };
   };
 
   if (document.readyState === "loading") {

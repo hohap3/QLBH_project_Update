@@ -16,10 +16,11 @@ function getAuthHeaders() {
 export async function fetchOperationalNotifications() {
   const headers = getAuthHeaders();
 
-  const [ordersRes, transfersRes, productsRes] = await Promise.allSettled([
+  const [ordersRes, transfersRes, productsRes, rmaRes] = await Promise.allSettled([
     axios.get(`${API_BASE}/orders`, { headers, timeout: 10000 }),
     axios.get(`${API_BASE}/warehouse/transfers`, { headers, timeout: 10000 }),
     axios.get(`${API_BASE}/products`, { headers, timeout: 10000 }),
+    axios.get(`${API_BASE}/rma`, { params: { status: "CHO_XU_LY", limit: 1 }, headers, timeout: 10000 }),
   ]);
 
   let pendingOrders = 0;
@@ -63,20 +64,26 @@ export async function fetchOperationalNotifications() {
       .slice(0, 50);
   }
 
+  let pendingRma = 0;
+  if (rmaRes.status === "fulfilled") {
+    pendingRma = Number(rmaRes.value.data?.summary?.totalPending || 0);
+  }
+
   const lowStockCount = lowStockItems.length;
-  const total = pendingOrders + pendingTransfers + lowStockCount;
+  const total = pendingOrders + pendingTransfers + pendingRma + lowStockCount;
 
   return {
     total,
     pendingOrders,
     pendingTransfers,
+    pendingRma,
     lowStockCount,
     lowStockItems,
   };
 }
 
 export function renderNotificationMenuHtml(summary) {
-  const { pendingOrders, pendingTransfers, lowStockCount, lowStockItems } =
+  const { pendingOrders, pendingTransfers, pendingRma = 0, lowStockCount, lowStockItems } =
     summary;
 
   const items = [];
@@ -104,6 +111,20 @@ export function renderNotificationMenuHtml(summary) {
         <div class="text-wrap">
           <div class="fw-semibold text-dark small">${pendingTransfers} phiếu chuyển kho chờ duyệt</div>
           <div class="text-muted" style="font-size: 12px;">Bấm để kiểm tra trong Quản lý kho hàng</div>
+        </div>
+      </button>
+    `);
+  }
+
+  if (pendingRma > 0) {
+    items.push(`
+      <button type="button" class="dropdown-item py-2 px-3 d-flex align-items-start gap-2 notif-nav-item" data-target-page="doi-tra">
+        <span class="badge bg-info bg-opacity-10 text-info rounded-circle p-2 mt-1">
+          <i class="fa-solid fa-rotate-left"></i>
+        </span>
+        <div class="text-wrap">
+          <div class="fw-semibold text-dark small">${pendingRma} yêu cầu Đổi trả / Bảo hành chờ xử lý</div>
+          <div class="text-muted" style="font-size: 12px;">Bấm để duyệt yêu cầu hậu mãi của khách</div>
         </div>
       </button>
     `);

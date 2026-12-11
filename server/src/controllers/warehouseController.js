@@ -130,6 +130,14 @@ class WarehouseController {
         soLuong: parsedSoLuong,
       });
 
+      void AuditLogModel.logAction({
+        req,
+        phanHe: "KHO_HANG",
+        hanhDong: parsedLoaiGD === 1 ? "NHAP_KHO" : "XUAT_KHO",
+        doiTuong: `${maSP} (${makho})`,
+        moTa: `${parsedLoaiGD === 1 ? "Nhập" : "Xuất"} ${parsedSoLuong} SP mã ${maSP} tại ${makho} (Tồn: ${result.tonTruoc} → ${result.tonSau}, Mã GD: ${maGD}).`,
+      });
+
       res.status(201).json({
         success: true,
         message:
@@ -270,6 +278,14 @@ class WarehouseController {
         tenNguoiTao,
       });
 
+      void AuditLogModel.logAction({
+        req,
+        phanHe: "KHO_HANG",
+        hanhDong: "LAP_PHIEU_CHUYEN_KHO",
+        doiTuong: maYeuCau,
+        moTa: `Lập yêu cầu chuyển ${parsedQty} SP (${maSP}) từ ${khoNguon} → ${khoDich}. Lý do: ${(lyDo || "Không có").trim()}.`,
+      });
+
       res.status(201).json({
         success: true,
         message: `Đã lập phiếu yêu cầu chuyển kho ${maYeuCau} và gửi cho Quản lý duyệt!`,
@@ -341,6 +357,14 @@ class WarehouseController {
         tenNguoiTao,
       });
 
+      void AuditLogModel.logAction({
+        req,
+        phanHe: "KHO_HANG",
+        hanhDong: "DIEU_CHUYEN_KHO",
+        doiTuong: maYeuCau,
+        moTa: `Điều chuyển trực tiếp ${parsedQty} SP (${maSP}) từ ${khoNguon} → ${khoDich}.`,
+      });
+
       res.status(201).json({
         success: true,
         message: `Điều chuyển thành công ${parsedQty} sản phẩm từ ${khoNguon} sang ${khoDich} (Mã phiếu: ${maYeuCau})!`,
@@ -375,6 +399,14 @@ class WarehouseController {
         ghiChuDuyet: (ghiChuDuyet || "").trim(),
       });
 
+      void AuditLogModel.logAction({
+        req,
+        phanHe: "KHO_HANG",
+        hanhDong: "DUYET_CHUYEN_KHO",
+        doiTuong: maYeuCau,
+        moTa: `Duyệt phiếu chuyển kho ${maYeuCau} (${result.request?.soluong || ""} SP ${result.request?.masp || ""}: ${result.request?.khonguon || ""} → ${result.request?.khodich || ""}).`,
+      });
+
       res.status(200).json({
         success: true,
         message: `Đã duyệt phiếu ${maYeuCau} và hoàn tất chuyển tồn kho!`,
@@ -407,6 +439,14 @@ class WarehouseController {
         nguoiDuyet,
         tenNguoiDuyet,
         ghiChuDuyet: (ghiChuDuyet || "").trim(),
+      });
+
+      void AuditLogModel.logAction({
+        req,
+        phanHe: "KHO_HANG",
+        hanhDong: "TU_CHOI_CHUYEN_KHO",
+        doiTuong: maYeuCau,
+        moTa: `Từ chối phiếu chuyển kho ${maYeuCau}. Ghi chú: ${(ghiChuDuyet || "Không có").trim()}.`,
       });
 
       res.status(200).json({

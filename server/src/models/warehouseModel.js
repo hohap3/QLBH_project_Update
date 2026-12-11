@@ -18,9 +18,9 @@ class WarehouseModel {
             lydo          TEXT,
             trangthai     VARCHAR(20) NOT NULL DEFAULT 'CHO_DUYET'
                             CHECK (trangthai IN ('CHO_DUYET', 'DA_DUYET', 'TU_CHOI')),
-            nguoitao      VARCHAR(20) REFERENCES nguoidung(mand) ON DELETE SET NULL,
+            nguoitao      VARCHAR(64) REFERENCES nguoidung(mand) ON DELETE SET NULL,
             tennguoitao   VARCHAR(100),
-            nguoiduyet    VARCHAR(20) REFERENCES nguoidung(mand) ON DELETE SET NULL,
+            nguoiduyet    VARCHAR(64) REFERENCES nguoidung(mand) ON DELETE SET NULL,
             tennguoiduyet VARCHAR(100),
             ghichuduyet   TEXT,
             ngaytao       TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
@@ -28,6 +28,11 @@ class WarehouseModel {
             CHECK (khonguon <> khodich)
           );
         `);
+        await pool.query(`
+          ALTER TABLE yeucauchuyenkho
+            ALTER COLUMN nguoitao TYPE VARCHAR(64),
+            ALTER COLUMN nguoiduyet TYPE VARCHAR(64);
+        `).catch(() => {});
         await pool.query(`
           CREATE INDEX IF NOT EXISTS idx_yeucauchuyenkho_trangthai_ngaytao
             ON yeucauchuyenkho (trangthai, ngaytao DESC);

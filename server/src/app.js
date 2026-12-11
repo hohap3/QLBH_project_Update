@@ -25,6 +25,7 @@ const aiChatRoutes = require("./routes/aiChatRoutes");
 const voucherRoutes = require("./routes/voucherRoutes");
 const paymentRoutes = require("./routes/paymentRoutes");
 const auditLogRoutes = require("./routes/auditLogRoutes");
+const rmaRoutes = require("./routes/rmaRoutes");
 
 const path = require("path");
 
@@ -136,6 +137,7 @@ app.use("/api/ai", aiLimiter, aiChatRoutes);
 app.use("/api/vouchers", voucherRoutes);
 app.use("/api/payment", paymentRoutes);
 app.use("/api/audit-logs", auditLogRoutes);
+app.use("/api/rma", rmaRoutes);
 
 // Test route
 app.get("/", (req, res) => {

@@ -363,6 +363,14 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
 
       const branchStockList = document.getElementById("branchStockList");
+      const cmpDetailBtn = document.getElementById("btn-compare-detail");
+      if (cmpDetailBtn && sp?.masp) {
+        cmpDetailBtn.setAttribute("data-compare-id", String(sp.masp));
+        cmpDetailBtn.setAttribute("data-compare-name", String(sp.tensp || ""));
+        cmpDetailBtn.setAttribute("data-compare-price", String(Number(sp.giaban || 0)));
+        cmpDetailBtn.setAttribute("data-compare-img", String(sp.hinhanh || ""));
+        window.dispatchEvent(new Event("hpCompareSync"));
+      }
       if (branchStockList) {
         const renderBranchRow = (code, title, addr, qty) => {
           const isSelected = code === selectedMakho;

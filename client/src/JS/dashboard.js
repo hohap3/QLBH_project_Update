@@ -111,6 +111,7 @@ const pageUrls = {
   "quanly-nhanvien": "/src/pages/quanly-nhanvien.html",
   "quanly-khohang": "/src/pages/quanly-khohang.html",
   "khuyen-mai": "/src/pages/khuyen-mai.html",
+  "doi-tra": "/src/pages/doi-tra.html",
   "nhat-ky": "/src/pages/nhat-ky.html",
 };
 
@@ -128,6 +129,7 @@ const PAGE_TITLES = {
   "quanly-nhanvien": "Quản lý nhân viên",
   "quanly-khohang": "Quản lý kho hàng",
   "khuyen-mai": "Quản lý mã giảm giá (Voucher)",
+  "doi-tra": "Quản lý Đổi trả & Bảo hành (RMA)",
   "nhat-ky": "Nhật ký hoạt động hệ thống",
 };
 
@@ -265,6 +267,11 @@ async function switchPage(pageKey, title) {
       case "khuyen-mai": {
         const { initVoucherManager } = await import("./pages/khuyen-mai.js");
         initVoucherManager();
+        break;
+      }
+      case "doi-tra": {
+        const { initRmaManager } = await import("./pages/doi-tra.js");
+        initRmaManager();
         break;
       }
       case "nhat-ky": {

@@ -9,6 +9,21 @@ import Swal from "sweetalert2";
 
 const DEFAULT_IMAGE = "/img/default.jpg";
 let globalOrdersArray = [];
+let globalRmaByOrder = new Map();
+
+const RMA_TYPE_LABELS = {
+  BAO_HANH: "Bảo hành chính hãng",
+  DOI_MOI: "1 đổi 1 (30 ngày)",
+  HOAN_TIEN: "Hoàn tiền",
+};
+
+const RMA_STATUS_META = {
+  CHO_XU_LY: { label: "Chờ xử lý", bg: "#fffbeb", color: "#b45309", border: "#fcd34d" },
+  DANG_XU_LY: { label: "Đang kiểm tra", bg: "#eff6ff", color: "#1d4ed8", border: "#93c5fd" },
+  DA_DUYET: { label: "Đã duyệt", bg: "#ecfeff", color: "#0e7490", border: "#67e8f9" },
+  HOAN_TAT: { label: "Hoàn tất", bg: "#ecfdf5", color: "#047857", border: "#6ee7b7" },
+  TU_CHOI: { label: "Từ chối", bg: "#fef2f2", color: "#b91c1c", border: "#fca5a5" },
+};
 
 document.addEventListener("DOMContentLoaded", () => {
   const userData = JSON.parse(localStorage.getItem("hpstore_user"));
@@ -101,13 +116,31 @@ function showSkeletonLoading() {
 async function loadOrderHistoryFromServer(token) {
   showSkeletonLoading();
   try {
-    const response = await axios.get(`${BASE_URL}/orderHistory/history`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const [orderRes, rmaRes] = await Promise.allSettled([
+      axios.get(`${BASE_URL}/orderHistory/history`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }),
+      axios.get(`${BASE_URL}/rma/my`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }),
+    ]);
 
-    const result = response.data;
+    if (orderRes.status !== "fulfilled") {
+      throw orderRes.reason || new Error("Lỗi kết nối API máy chủ.");
+    }
+
+    const result = orderRes.value.data;
     if (!result.success) {
       throw new Error(result.message || "Lỗi kết nối API máy chủ.");
+    }
+
+    globalRmaByOrder = new Map();
+    if (rmaRes.status === "fulfilled" && rmaRes.value.data?.success) {
+      for (const rma of rmaRes.value.data.data || []) {
+        const key = String(rma.madonhang);
+        if (!globalRmaByOrder.has(key)) globalRmaByOrder.set(key, []);
+        globalRmaByOrder.get(key).push(rma);
+      }
     }
 
     globalOrdersArray = result.data || [];
@@ -377,6 +410,9 @@ function renderOrdersToUI(ordersList) {
         case "Đã giao":
           statusBadgeHTML = `<span class="badge-status fw-bold" style="background-color: #ecfdf5; color: #047857; border: 1px solid #6ee7b7; padding: 6px 14px; border-radius: 20px; font-size: 0.85rem;"><i class="fa-solid fa-circle-check me-1"></i> Đã giao / Hoàn tất</span>`;
           actionButtonsHTML = `
+            <button class="btn btn-outline-primary px-3 fw-semibold" style="border-radius: 8px;" onclick="window.requestRmaForOrder('${order.madonhang}')">
+                <i class="fa-solid fa-shield-halved me-1"></i> Đổi trả / Bảo hành
+            </button>
             <button class="btn btn-success px-3 text-white" style="border-radius: 8px;" onclick="window.viewInvoice('${order.madonhang}')">
                 <i class="fa-solid fa-file-invoice me-1"></i> Xuất hóa đơn
             </button>
@@ -464,6 +500,29 @@ function renderOrdersToUI(ordersList) {
 
       const trackingHTML = buildOrderTrackingHTML(order, isQrPaid);
 
+      const orderRmas = globalRmaByOrder.get(String(order.madonhang)) || [];
+      const rmaBannerHTML =
+        orderRmas.length > 0
+          ? `<div class="px-3 py-2 bg-white border-top">
+              ${orderRmas
+                .map((rma) => {
+                  const st = RMA_STATUS_META[rma.trangthai] || RMA_STATUS_META.CHO_XU_LY;
+                  const typeLabel = RMA_TYPE_LABELS[rma.loaiyeucau] || rma.loaiyeucau;
+                  return `
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 p-2 rounded-3 mb-1" style="background:${st.bg}; border:1px solid ${st.border}; font-size:0.84rem;">
+                      <div>
+                        <i class="fa-solid fa-shield-halved me-1" style="color:${st.color};"></i>
+                        <strong>${typeLabel}</strong> (${rma.marma}) · <span class="text-muted">${rma.tensp || "Đơn hàng"}</span>
+                        ${rma.phanhoi_admin ? `<div class="small mt-1 text-dark"><i class="fa-solid fa-reply me-1 text-primary"></i><strong>HP STORE phản hồi:</strong> ${rma.phanhoi_admin}</div>` : ""}
+                      </div>
+                      <span class="badge rounded-pill fw-semibold" style="background:#ffffff; color:${st.color}; border:1px solid ${st.border};">${st.label}</span>
+                    </div>
+                  `;
+                })
+                .join("")}
+            </div>`
+          : "";
+
       return `
         <div class="card order-container-card mb-3 shadow-sm border-0" style="border-radius: 14px; overflow: hidden;">
             <div class="order-card-header d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 bg-light">
@@ -487,6 +546,8 @@ function renderOrdersToUI(ordersList) {
                 ${productsHTML}
             </div>
 
+            ${rmaBannerHTML}
+
             <div class="order-card-footer d-flex flex-wrap justify-content-between align-items-center gap-3 p-3 bg-light border-top">
                 <div class="text-muted small">
                     ${hopLeGhiChu ? `<i class="fa-regular fa-comment-dots me-1"></i> Ghi chú: ${order.ghichu}` : ""}
@@ -508,6 +569,98 @@ function renderOrdersToUI(ordersList) {
     })
     .join("");
 }
+
+// 🟢 GỬI YÊU CẦU ĐỔI TRẢ / BẢO HÀNH (RMA)
+window.requestRmaForOrder = async function (maDonHang) {
+  const userData = JSON.parse(localStorage.getItem("hpstore_user") || "{}");
+  if (!userData?.token) return;
+
+  const order = globalOrdersArray.find((o) => String(o.madonhang) === String(maDonHang));
+  const productOptions = (order?.sanpham || [])
+    .map(
+      (p) =>
+        `<option value="${p.masp || ""}" data-name="${(p.tensp || "").replace(/"/g, "&quot;")}">${p.tensp || p.masp}</option>`,
+    )
+    .join("");
+
+  const { value: formValues } = await Swal.fire({
+    title: `<span class="fs-5 fw-bold text-dark"><i class="fa-solid fa-shield-halved text-primary me-2"></i>Yêu cầu Đổi trả / Bảo hành</span>`,
+    html: `
+      <div class="text-start small">
+        <div class="mb-2 text-muted">Đơn hàng áp dụng: <strong class="text-primary">#${maDonHang}</strong></div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold mb-1">Hình thức yêu cầu</label>
+          <select id="swalRmaType" class="form-select form-select-sm">
+            <option value="BAO_HANH">🛡️ Bảo hành chính hãng (trong 12 tháng)</option>
+            <option value="DOI_MOI">🔄 1 đổi 1 lỗi nhà sản xuất (trong 30 ngày)</option>
+            <option value="HOAN_TIEN">💳 Yêu cầu hoàn tiền (trong 30 ngày)</option>
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold mb-1">Sản phẩm cần hỗ trợ</label>
+          <select id="swalRmaProduct" class="form-select form-select-sm">
+            ${productOptions || '<option value="">Toàn bộ đơn hàng</option>'}
+          </select>
+        </div>
+        <div class="mb-1">
+          <label class="form-label fw-semibold mb-1">Mô tả chi tiết tình trạng / lỗi <span class="text-danger">*</span></label>
+          <textarea id="swalRmaReason" class="form-control form-control-sm" rows="3" placeholder="VD: Máy bị sọc màn hình / không sạc được / muốn đổi máy mới..."></textarea>
+        </div>
+      </div>
+    `,
+    showCancelButton: true,
+    confirmButtonText: "Gửi yêu cầu ngay",
+    cancelButtonText: "Hủy",
+    confirmButtonColor: "#2563eb",
+    preConfirm: () => {
+      const loaiYeuCau = document.getElementById("swalRmaType")?.value;
+      const prodSel = document.getElementById("swalRmaProduct");
+      const maSP = prodSel?.value || null;
+      const tenSP =
+        prodSel?.options?.[prodSel.selectedIndex]?.text || "Toàn bộ đơn hàng";
+      const lyDo = document.getElementById("swalRmaReason")?.value.trim() || "";
+      if (lyDo.length < 8) {
+        Swal.showValidationMessage(
+          "Vui lòng mô tả chi tiết tình trạng sản phẩm (ít nhất 8 ký tự)!",
+        );
+        return false;
+      }
+      return { loaiYeuCau, maSP, tenSP, lyDo };
+    },
+  });
+
+  if (!formValues) return;
+
+  try {
+    const res = await axios.post(
+      `${BASE_URL}/rma`,
+      {
+        maDonHang,
+        maSP: formValues.maSP,
+        tenSP: formValues.tenSP,
+        loaiYeuCau: formValues.loaiYeuCau,
+        lyDo: formValues.lyDo,
+      },
+      { headers: { Authorization: `Bearer ${userData.token}` } },
+    );
+
+    await Swal.fire({
+      icon: "success",
+      title: "Đã tiếp nhận yêu cầu!",
+      text: res.data?.message || "HP STORE sẽ phản hồi qua Email / SĐT trong 24h.",
+      confirmButtonColor: "#2563eb",
+    });
+
+    loadOrderHistoryFromServer(userData.token);
+  } catch (err) {
+    Swal.fire({
+      icon: "error",
+      title: "Không thể gửi yêu cầu",
+      text: err.response?.data?.message || "Lỗi hệ thống, vui lòng thử lại sau!",
+      confirmButtonColor: "#dc3545",
+    });
+  }
+};
 
 // 🟢 MỞ LẠI MÃ QR THANH TOÁN CHO ĐƠN CHỜ CHUYỂN KHOẢN
 window.openQrPaymentModal = async function (maDonHang, tongTien) {

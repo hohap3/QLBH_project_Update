@@ -284,11 +284,21 @@ async function fetchSearchResults() {
                   <span class="fw-bold text-primary fs-6">${price.toLocaleString("vi-VN")}₫</span>
                   <span class="text-muted text-decoration-line-through small">${origPrice.toLocaleString("vi-VN")}₫</span>
                 </div>
-                <div class="mt-auto d-flex align-items-center justify-content-between pt-2 border-top small text-muted">
+                <div class="mt-auto d-flex align-items-center justify-content-between gap-1 pt-2 border-top small text-muted">
                   <span class="fw-semibold text-dark">
                     <i class="fa-solid fa-star text-warning me-1"></i>${ratingHtml}
                   </span>
-                  <span>Đã bán ${sp.tongdaban ?? 0}</span>
+                  <button
+                    type="button"
+                    class="btn-hp-compare"
+                    data-compare-id="${esc(sp.masp)}"
+                    data-compare-name="${safeName}"
+                    data-compare-price="${price}"
+                    data-compare-img="${esc(sp.hinhanh || "")}"
+                    title="Thêm vào bảng so sánh sản phẩm"
+                  >
+                    <i class="fa-solid fa-scale-balanced me-1"></i><span class="hp-compare-btn-text">So sánh</span>
+                  </button>
                 </div>
               </div>
             </div>

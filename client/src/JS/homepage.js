@@ -327,7 +327,7 @@ function renderHPStoreProductCard(sp) {
         <span>HP Member giảm thêm đến <span class="highlight">2%</span></span>
       </div>
 
-      <!-- Footer thẻ: Đánh giá sao thật từ DB & lượt bán -->
+      <!-- Footer thẻ: Đánh giá sao thật từ DB & nút So sánh -->
       <div class="hp-card-footer">
         <span class="hp-rating-stars">
           <i class="fa-solid fa-star"></i> ${
@@ -336,7 +336,17 @@ function renderHPStoreProductCard(sp) {
               : "5.0"
           }
         </span>
-        <span>Đã bán ${sp.tongdaban ?? 0}</span>
+        <button
+          type="button"
+          class="btn-hp-compare"
+          data-compare-id="${sp.masp}"
+          data-compare-name="${String(sp.tensp || "").replace(/"/g, "&quot;")}"
+          data-compare-price="${price}"
+          data-compare-img="${String(sp.hinhanh || "").replace(/"/g, "&quot;")}"
+          title="Thêm vào bảng so sánh sản phẩm"
+        >
+          <i class="fa-solid fa-scale-balanced me-1"></i><span class="hp-compare-btn-text">So sánh</span>
+        </button>
       </div>
     </div>
   `;
