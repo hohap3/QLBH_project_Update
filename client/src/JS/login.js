@@ -6,6 +6,29 @@ import axios from "axios";
 import { BASE_URL } from "/src/JS/common/header";
 import { toastSuccess } from "/src/JS/common/notify";
 
+function redirectByRole(role) {
+  const roleUpper = String(role || "").toUpperCase();
+  if (roleUpper === "MANAGER" || roleUpper === "ADMIN") {
+    localStorage.setItem("current_admin_page", "tong-quan");
+    window.location.replace("/src/pages/dashboard.html");
+  } else if (roleUpper === "EMPLOYEE" || roleUpper === "STAFF") {
+    window.location.replace("/src/pages/employeeManager.html");
+  } else {
+    window.location.replace(window.location.origin + "/index.html");
+  }
+}
+
+// Chặn quay lại trang login qua nút Back (bfcache) khi người dùng đã đăng nhập
+window.addEventListener("pageshow", (event) => {
+  if (!event.persisted) return;
+  try {
+    const saved = JSON.parse(localStorage.getItem("hpstore_user") || "null");
+    if (saved && saved.token) {
+      redirectByRole(saved.role);
+    }
+  } catch {}
+});
+
 async function handleLoginPage() {
   const savedUser = localStorage.getItem("hpstore_user");
   const passwordInput = document.querySelector("#password");
@@ -44,15 +67,7 @@ async function handleLoginPage() {
         localStorage.setItem("user", JSON.stringify(userData));
         localStorage.setItem("token", userData.token);
 
-        const roleUpper = String(realRole || "").toUpperCase();
-        if (roleUpper === "MANAGER" || roleUpper === "ADMIN") {
-          localStorage.setItem("current_admin_page", "tong-quan");
-          window.location.href = "/src/pages/dashboard.html";
-        } else if (roleUpper === "EMPLOYEE" || roleUpper === "STAFF") {
-          window.location.href = "/src/pages/employeeManager.html";
-        } else {
-          window.location.href = window.location.origin;
-        }
+        redirectByRole(realRole);
         return;
       }
     } catch (e) {
@@ -224,15 +239,7 @@ async function handleLoginPage() {
           `Chào mừng ${userData.name || "bạn"} đã quay lại HP STORE!`,
           1300,
         ).then(() => {
-          const roleUpper = String(userData.role || "").toUpperCase();
-          if (roleUpper === "MANAGER" || roleUpper === "ADMIN") {
-            localStorage.setItem("current_admin_page", "tong-quan");
-            window.location.href = "/src/pages/dashboard.html";
-          } else if (roleUpper === "EMPLOYEE" || roleUpper === "STAFF") {
-            window.location.href = "/src/pages/employeeManager.html";
-          } else {
-            window.location.href = window.location.origin;
-          }
+          redirectByRole(userData.role);
         });
       }
     } catch (error) {
