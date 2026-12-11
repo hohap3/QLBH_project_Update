@@ -729,6 +729,199 @@ class WarehouseModel {
       client.release();
     }
   }
+
+  // 10. Cảnh báo Tồn kho thông minh & Dự báo hết hàng (Smart Inventory Alert)
+  // Tính tốc độ bán thực tế N ngày gần nhất -> ước tính số ngày còn đủ bán + đề xuất nhập hàng / điều chuyển liên kho
+  static async getSmartInventoryAlerts({ days = 30, makho = "ALL" } = {}) {
+    const safeDays = Math.min(90, Math.max(7, parseInt(days, 10) || 30));
+    const safeKho = ["KHO_TONG", "KHO_CN1", "KHO_CN2"].includes(makho)
+      ? makho
+      : "ALL";
+
+    const query = `
+      WITH stock_by_branch AS (
+        SELECT
+          sp.masp,
+          sp.tensp,
+          sp.giaban,
+          sp.donvitinh,
+          COALESCE(dm.tendanhmuc, sp.madanhmuc, 'Khác') AS tendanhmuc,
+          COALESCE(SUM(CASE WHEN tk.makho = 'KHO_TONG' THEN tk.soluongton ELSE 0 END), 0)::int AS kho_tong,
+          COALESCE(SUM(CASE WHEN tk.makho = 'KHO_CN1' THEN tk.soluongton ELSE 0 END), 0)::int AS kho_cn1,
+          COALESCE(SUM(CASE WHEN tk.makho = 'KHO_CN2' THEN tk.soluongton ELSE 0 END), 0)::int AS kho_cn2,
+          COALESCE(SUM(tk.soluongton), 0)::int AS tong_ton
+        FROM sanpham sp
+        LEFT JOIN danhmuc dm ON sp.madanhmuc = dm.madanhmuc
+        LEFT JOIN tonkho tk ON sp.masp = tk.masp
+        WHERE LOWER(COALESCE(sp.tensp, '')) NOT LIKE '%test%'
+          AND COALESCE(sp.giaban, 0) >= 10000
+        GROUP BY sp.masp, sp.tensp, sp.giaban, sp.donvitinh, dm.tendanhmuc, sp.madanhmuc
+      ),
+      sales_period AS (
+        SELECT
+          ct.masp,
+          COALESCE(SUM(ct.soluong), 0)::int AS sold_all,
+          COALESCE(SUM(CASE WHEN COALESCE(dh.makho, 'KHO_TONG') = 'KHO_TONG' THEN ct.soluong ELSE 0 END), 0)::int AS sold_tong,
+          COALESCE(SUM(CASE WHEN dh.makho = 'KHO_CN1' THEN ct.soluong ELSE 0 END), 0)::int AS sold_cn1,
+          COALESCE(SUM(CASE WHEN dh.makho = 'KHO_CN2' THEN ct.soluong ELSE 0 END), 0)::int AS sold_cn2
+        FROM chitiet_donhang ct
+        JOIN donhang dh ON ct.madonhang = dh.madonhang
+        WHERE dh.ngaydat >= NOW() - ($1::text || ' days')::interval
+          AND COALESCE(dh.trangthai, '') NOT IN ('Đã hủy', 'Hủy')
+        GROUP BY ct.masp
+      )
+      SELECT
+        sb.*,
+        COALESCE(sp.sold_all, 0)::int AS sold_all,
+        COALESCE(sp.sold_tong, 0)::int AS sold_tong,
+        COALESCE(sp.sold_cn1, 0)::int AS sold_cn1,
+        COALESCE(sp.sold_cn2, 0)::int AS sold_cn2
+      FROM stock_by_branch sb
+      LEFT JOIN sales_period sp ON sb.masp = sp.masp
+      ORDER BY sb.tong_ton ASC, sb.tensp ASC
+    `;
+
+    const res = await pool.query(query, [safeDays]);
+    const rows = res.rows || [];
+
+    const branchStockKey = {
+      KHO_TONG: "kho_tong",
+      KHO_CN1: "kho_cn1",
+      KHO_CN2: "kho_cn2",
+    };
+    const branchSoldKey = {
+      KHO_TONG: "sold_tong",
+      KHO_CN1: "sold_cn1",
+      KHO_CN2: "sold_cn2",
+    };
+
+    const items = rows.map((r) => {
+      const stockMap = {
+        KHO_TONG: Math.max(0, Number(r.kho_tong || 0)),
+        KHO_CN1: Math.max(0, Number(r.kho_cn1 || 0)),
+        KHO_CN2: Math.max(0, Number(r.kho_cn2 || 0)),
+      };
+      const currentStock =
+        safeKho === "ALL"
+          ? Math.max(0, Number(r.tong_ton || 0))
+          : stockMap[safeKho];
+
+      const rawBranchSold =
+        safeKho === "ALL"
+          ? Number(r.sold_all || 0)
+          : Number(r[branchSoldKey[safeKho]] || 0);
+      // Nếu chi nhánh chưa có đơn riêng nhưng toàn hệ thống đang bán chạy -> ước lượng theo tỷ lệ 1/3 tốc độ hệ thống
+      const effectiveSold =
+        rawBranchSold > 0
+          ? rawBranchSold
+          : safeKho !== "ALL" && Number(r.sold_all || 0) > 0
+            ? Number(r.sold_all || 0) / 3
+            : 0;
+
+      const dailyVelocity = Math.round((effectiveSold / safeDays) * 100) / 100;
+      let daysRemaining = null;
+      if (currentStock <= 0) {
+        daysRemaining = 0;
+      } else if (dailyVelocity > 0) {
+        daysRemaining = Math.round((currentStock / dailyVelocity) * 10) / 10;
+      }
+
+      let severity = "SAFE";
+      if (
+        currentStock <= 0 ||
+        (daysRemaining !== null && daysRemaining <= 7) ||
+        currentStock <= 3
+      ) {
+        severity = "CRITICAL";
+      } else if (
+        (daysRemaining !== null && daysRemaining <= 14) ||
+        currentStock <= 8
+      ) {
+        severity = "WARNING";
+      }
+
+      const target30Days = Math.max(
+        safeKho === "ALL" ? 15 : 8,
+        Math.ceil(dailyVelocity * 30),
+      );
+      const recommendedRestock =
+        severity === "SAFE" ? 0 : Math.max(0, target30Days - currentStock);
+
+      // Gợi ý điều chuyển liên kho nếu kho hiện tại thiếu nhưng kho khác đang dư
+      let transferSuggestion = null;
+      if (severity !== "SAFE") {
+        const targetKho =
+          safeKho !== "ALL"
+            ? safeKho
+            : Object.entries(stockMap).sort((a, b) => a[1] - b[1])[0][0];
+        const donorCandidates = Object.entries(stockMap)
+          .filter(([k, qty]) => k !== targetKho && qty >= 6)
+          .sort((a, b) => b[1] - a[1]);
+
+        if (donorCandidates.length > 0 && stockMap[targetKho] < donorCandidates[0][1] - 4) {
+          const [donorKho, donorQty] = donorCandidates[0];
+          const movable = Math.max(
+            1,
+            Math.min(
+              recommendedRestock || 5,
+              Math.floor((donorQty - 4) / 2),
+            ),
+          );
+          if (movable >= 1) {
+            transferSuggestion = {
+              fromWarehouse: donorKho,
+              toWarehouse: targetKho,
+              qty: movable,
+            };
+          }
+        }
+      }
+
+      return {
+        masp: r.masp,
+        tensp: r.tensp,
+        tendanhmuc: r.tendanhmuc,
+        giaban: Number(r.giaban || 0),
+        donvitinh: r.donvitinh || "Cái",
+        currentStock,
+        stockByBranch: stockMap,
+        soldInPeriod: Math.round(effectiveSold * 10) / 10,
+        soldSystemTotal: Number(r.sold_all || 0),
+        dailyVelocity,
+        daysRemaining,
+        severity,
+        recommendedRestock,
+        transferSuggestion,
+      };
+    });
+
+    const severityRank = { CRITICAL: 0, WARNING: 1, SAFE: 2 };
+    items.sort((a, b) => {
+      if (severityRank[a.severity] !== severityRank[b.severity]) {
+        return severityRank[a.severity] - severityRank[b.severity];
+      }
+      const dA = a.daysRemaining === null ? 9999 : a.daysRemaining;
+      const dB = b.daysRemaining === null ? 9999 : b.daysRemaining;
+      if (dA !== dB) return dA - dB;
+      return a.currentStock - b.currentStock;
+    });
+
+    const summary = {
+      totalProducts: items.length,
+      criticalCount: items.filter((i) => i.severity === "CRITICAL").length,
+      warningCount: items.filter((i) => i.severity === "WARNING").length,
+      safeCount: items.filter((i) => i.severity === "SAFE").length,
+      outOfStockCount: items.filter((i) => i.currentStock <= 0).length,
+      totalRecommendedRestock: items.reduce((s, i) => s + i.recommendedRestock, 0),
+    };
+
+    return {
+      days: safeDays,
+      makho: safeKho,
+      summary,
+      items,
+    };
+  }
 }
 
 module.exports = WarehouseModel;

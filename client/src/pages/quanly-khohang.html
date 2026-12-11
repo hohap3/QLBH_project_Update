@@ -52,6 +52,21 @@
         >0</span>
       </button>
     </li>
+    <li class="nav-item" role="presentation">
+      <button
+        type="button"
+        class="nav-link fw-semibold px-3 py-2 d-inline-flex align-items-center gap-2"
+        id="tabBtnSmartAlerts"
+        data-warehouse-tab="smart-alerts"
+      >
+        <span><i class="fa-solid fa-chart-line me-1"></i> Dự báo hết hàng &amp; Gợi ý nhập</span>
+        <span
+          id="smartAlertBadge"
+          class="badge rounded-pill bg-danger d-none"
+          title="Số sản phẩm nguy cấp / sắp hết hàng"
+        >0</span>
+      </button>
+    </li>
   </ul>
 
   <!-- TAB 1: LỊCH SỬ NHẬP / XUẤT KHO -->
@@ -192,6 +207,99 @@
             id="transferPaginationContainer"
             class="d-flex justify-content-center py-3 px-3 border-top"
           ></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: CẢNH BÁO TỒN KHO THÔNG MINH & DỰ BÁO HẾT HÀNG -->
+  <div id="warehouseSmartAlertsSection" class="d-none">
+    <div class="row g-3 mb-4">
+      <div class="col-6 col-lg-3">
+        <div class="card p-3 border-0 border-start border-danger border-4 shadow-sm rounded-4 bg-white h-100">
+          <div class="text-muted small fw-semibold text-uppercase">Nguy cấp (&le; 7 ngày)</div>
+          <div class="fs-4 fw-bold text-danger mt-1" id="kpiSmartCritical">0</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card p-3 border-0 border-start border-warning border-4 shadow-sm rounded-4 bg-white h-100">
+          <div class="text-muted small fw-semibold text-uppercase">Cảnh báo sớm (8–14 ngày)</div>
+          <div class="fs-4 fw-bold text-warning mt-1" id="kpiSmartWarning">0</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card p-3 border-0 border-start border-secondary border-4 shadow-sm rounded-4 bg-white h-100">
+          <div class="text-muted small fw-semibold text-uppercase">Đang hết hàng (0 SP)</div>
+          <div class="fs-4 fw-bold text-dark mt-1" id="kpiSmartOut">0</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card p-3 border-0 border-start border-primary border-4 shadow-sm rounded-4 bg-white h-100">
+          <div class="text-muted small fw-semibold text-uppercase">Đề xuất nhập thêm (30 ngày)</div>
+          <div class="fs-4 fw-bold text-primary mt-1" id="kpiSmartRestock">0</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card filter-card mb-4 border-0 shadow-sm">
+      <div class="card-body">
+        <div class="row g-3 align-items-center">
+          <div class="col-md-4">
+            <select class="form-select" id="smartAlertKho">
+              <option value="ALL">Toàn hệ thống (3 kho)</option>
+              <option value="KHO_TONG">Kho Tổng Trung Tâm</option>
+              <option value="KHO_CN1">Kho Chi nhánh 1 (TP.HCM)</option>
+              <option value="KHO_CN2">Kho Chi nhánh 2 (Hà Nội)</option>
+            </select>
+          </div>
+          <div class="col-6 col-md-3">
+            <select class="form-select" id="smartAlertDays">
+              <option value="30">Dựa trên tốc độ bán 30 ngày</option>
+              <option value="14">Dựa trên tốc độ bán 14 ngày</option>
+              <option value="60">Dựa trên tốc độ bán 60 ngày</option>
+            </select>
+          </div>
+          <div class="col-6 col-md-3">
+            <select class="form-select" id="smartAlertSeverity">
+              <option value="ALL">Tất cả mức cảnh báo</option>
+              <option value="CRITICAL">🔴 Nguy cấp</option>
+              <option value="WARNING">🟡 Cảnh báo sớm</option>
+              <option value="SAFE">🟢 An toàn</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <button type="button" class="btn btn-primary w-100" id="btnRefreshSmartAlerts">
+              <i class="fa-solid fa-rotate-right me-1"></i> Phân tích lại
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th class="ps-3">Sản phẩm</th>
+                <th class="text-center">Tồn hiện tại</th>
+                <th>Tồn 3 chi nhánh</th>
+                <th class="text-center">Tốc độ bán</th>
+                <th class="text-center">Dự báo còn</th>
+                <th class="text-center">Mức cảnh báo</th>
+                <th>Đề xuất hành động</th>
+                <th class="text-end pe-3">Thao tác nhanh</th>
+              </tr>
+            </thead>
+            <tbody id="smartAlertsBody">
+              <tr>
+                <td colspan="8" class="text-center py-4 text-muted">
+                  Đang phân tích tốc độ bán và dự báo tồn kho...
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </div>

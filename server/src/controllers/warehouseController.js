@@ -491,6 +491,25 @@ class WarehouseController {
       });
     }
   }
+
+  // [GET] /api/warehouse/smart-alerts?days=30&makho=ALL
+  static async getSmartInventoryAlerts(req, res) {
+    try {
+      const days = parseInt(req.query.days, 10) || 30;
+      const makho = String(req.query.makho || "ALL").trim().toUpperCase();
+      const result = await WarehouseModel.getSmartInventoryAlerts({ days, makho });
+      return res.status(200).json({
+        success: true,
+        ...result,
+      });
+    } catch (error) {
+      console.error("SMART INVENTORY ALERTS ERROR:", error);
+      return res.status(500).json({
+        success: false,
+        message: "Lỗi server khi tính dự báo tồn kho thông minh!",
+      });
+    }
+  }
 }
 
 module.exports = WarehouseController;

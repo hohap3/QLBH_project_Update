@@ -45,4 +45,7 @@ router.post(
   WarehouseController.autoDistributeToBranches,
 );
 
+// 7. Cảnh báo Tồn kho thông minh & Dự báo hết hàng (Smart Inventory Alert)
+router.get("/smart-alerts", WarehouseController.getSmartInventoryAlerts);
+
 module.exports = router;

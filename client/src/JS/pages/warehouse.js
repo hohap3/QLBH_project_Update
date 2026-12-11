@@ -16,6 +16,7 @@ let totalPages = 1;
 let currentTransferPage = 1;
 let totalTransferPages = 1;
 let transferSearchTimer = null;
+let cachedSmartAlertItems = [];
 
 const WAREHOUSE_LABELS = {
   KHO_TONG: "Kho Tổng Trung Tâm",
@@ -307,25 +308,96 @@ export async function initWarehouseManager() {
     modalSelectKho.onchange = () => loadProductsToSelect();
   }
 
-  // Tải dữ liệu ban đầu cho cả 2 tab (song song)
+  // 9. Sự kiện Tab 3: Dự báo hết hàng & Cảnh báo tồn kho thông minh
+  const smartKhoSel = document.getElementById("smartAlertKho");
+  const smartDaysSel = document.getElementById("smartAlertDays");
+  const smartSevSel = document.getElementById("smartAlertSeverity");
+  const btnRefreshSmart = document.getElementById("btnRefreshSmartAlerts");
+  if (smartKhoSel) smartKhoSel.onchange = () => fetchSmartInventoryAlerts();
+  if (smartDaysSel) smartDaysSel.onchange = () => fetchSmartInventoryAlerts();
+  if (smartSevSel) smartSevSel.onchange = () => renderSmartAlertsTable();
+  if (btnRefreshSmart) btnRefreshSmart.onclick = () => fetchSmartInventoryAlerts();
+
+  const smartTbody = document.getElementById("smartAlertsBody");
+  if (smartTbody) {
+    smartTbody.addEventListener("click", (e) => {
+      const transferBtn = e.target.closest(".btn-smart-transfer");
+      if (transferBtn) {
+        const maSP = transferBtn.getAttribute("data-masp");
+        const fromKho = transferBtn.getAttribute("data-from");
+        const toKho = transferBtn.getAttribute("data-to");
+        const qty = transferBtn.getAttribute("data-qty") || "5";
+        openTransferModal(isManagerOrAdminUser() ? "direct" : "request");
+        setTimeout(() => {
+          const spEl = document.getElementById("transferSelectProduct");
+          const srcEl = document.getElementById("transferKhoNguon");
+          const dstEl = document.getElementById("transferKhoDich");
+          const qtyEl = document.getElementById("transferSoLuong");
+          const lyDoEl = document.getElementById("transferLyDo");
+          if (spEl && maSP) spEl.value = maSP;
+          if (srcEl && fromKho) srcEl.value = fromKho;
+          if (dstEl && toKho) dstEl.value = toKho;
+          if (qtyEl) qtyEl.value = qty;
+          if (lyDoEl) lyDoEl.value = "Điều chuyển theo Cảnh báo tồn kho thông minh";
+          refreshSourceStockHint();
+        }, 120);
+        return;
+      }
+
+      const restockBtn = e.target.closest(".btn-smart-restock");
+      if (restockBtn) {
+        const maSP = restockBtn.getAttribute("data-masp");
+        const makho = restockBtn.getAttribute("data-kho") || "KHO_TONG";
+        const qty = restockBtn.getAttribute("data-qty") || "10";
+        const modalEl = document.getElementById("modalTransaction");
+        if (modalEl) {
+          const khoEl = document.getElementById("selectKho");
+          const radioNhap = document.getElementById("radioNhap");
+          const spEl = document.getElementById("selectProduct");
+          const qtyEl = document.getElementById("numSoLuong");
+          if (khoEl) khoEl.value = makho;
+          if (radioNhap) radioNhap.checked = true;
+          if (spEl && maSP) spEl.value = maSP;
+          if (qtyEl) qtyEl.value = qty;
+          const bs = window.bootstrap || bootstrap;
+          bs.Modal.getOrCreateInstance(modalEl).show();
+        }
+      }
+    });
+  }
+
+  // Tải dữ liệu ban đầu cho cả 3 tab (song song)
   await loadProductsToSelect();
-  await Promise.all([fetchWarehouseLogs(1), fetchTransferRequests(1)]);
+  await Promise.all([
+    fetchWarehouseLogs(1),
+    fetchTransferRequests(1),
+    fetchSmartInventoryAlerts(),
+  ]);
 }
 
 function switchWarehouseTab(tabName) {
   const logsSection = document.getElementById("warehouseLogsSection");
   const transfersSection = document.getElementById("warehouseTransfersSection");
+  const smartSection = document.getElementById("warehouseSmartAlertsSection");
   const tabBtnLogs = document.getElementById("tabBtnLogs");
   const tabBtnTransfers = document.getElementById("tabBtnTransfers");
+  const tabBtnSmart = document.getElementById("tabBtnSmartAlerts");
 
+  const isLogs = tabName === "logs";
   const isTransfers = tabName === "transfers";
-  if (logsSection) logsSection.classList.toggle("d-none", isTransfers);
+  const isSmart = tabName === "smart-alerts";
+
+  if (logsSection) logsSection.classList.toggle("d-none", !isLogs);
   if (transfersSection) transfersSection.classList.toggle("d-none", !isTransfers);
-  if (tabBtnLogs) tabBtnLogs.classList.toggle("active", !isTransfers);
+  if (smartSection) smartSection.classList.toggle("d-none", !isSmart);
+  if (tabBtnLogs) tabBtnLogs.classList.toggle("active", isLogs);
   if (tabBtnTransfers) tabBtnTransfers.classList.toggle("active", isTransfers);
+  if (tabBtnSmart) tabBtnSmart.classList.toggle("active", isSmart);
 
   if (isTransfers) {
     fetchTransferRequests(currentTransferPage);
+  } else if (isSmart) {
+    fetchSmartInventoryAlerts();
   }
 }
 
@@ -996,4 +1068,154 @@ function exportToExcel() {
     workbook,
     `BaoCao_KhoHang_HPSTORE_Trang${currentPage}_${today}.xlsx`,
   );
+}
+
+// ─── TAB 3: CẢNH BÁO TỒN KHO THÔNG MINH & DỰ BÁO HẾT HÀNG ───
+async function fetchSmartInventoryAlerts() {
+  const tbody = document.getElementById("smartAlertsBody");
+  const days = document.getElementById("smartAlertDays")?.value || "30";
+  const makho = document.getElementById("smartAlertKho")?.value || "ALL";
+
+  try {
+    const res = await axios.get(`${BASE_URL}/warehouse/smart-alerts`, {
+      params: { days, makho },
+      headers: getAuthHeaders(),
+    });
+    if (!res.data?.success) return;
+
+    cachedSmartAlertItems = res.data.items || [];
+    const s = res.data.summary || {};
+
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.innerText = Number(val || 0).toLocaleString("vi-VN");
+    };
+    setVal("kpiSmartCritical", s.criticalCount);
+    setVal("kpiSmartWarning", s.warningCount);
+    setVal("kpiSmartOut", s.outOfStockCount);
+    setVal("kpiSmartRestock", s.totalRecommendedRestock);
+
+    const badge = document.getElementById("smartAlertBadge");
+    const alertTotal = Number(s.criticalCount || 0) + Number(s.warningCount || 0);
+    if (badge) {
+      if (alertTotal > 0) {
+        badge.innerText = alertTotal > 99 ? "99+" : String(alertTotal);
+        badge.classList.remove("d-none");
+      } else {
+        badge.classList.add("d-none");
+      }
+    }
+
+    renderSmartAlertsTable();
+  } catch (err) {
+    console.error("Lỗi tải dự báo tồn kho thông minh:", err);
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="8" class="text-center text-danger py-4">Không thể tải dữ liệu dự báo tồn kho.</td></tr>`;
+    }
+  }
+}
+
+function renderSmartAlertsTable() {
+  const tbody = document.getElementById("smartAlertsBody");
+  if (!tbody) return;
+
+  const sevFilter = document.getElementById("smartAlertSeverity")?.value || "ALL";
+  const selectedKho = document.getElementById("smartAlertKho")?.value || "ALL";
+  const isManager = isManagerOrAdminUser();
+
+  const rows =
+    sevFilter === "ALL"
+      ? cachedSmartAlertItems
+      : cachedSmartAlertItems.filter((i) => i.severity === sevFilter);
+
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="8" class="text-center py-5 text-muted">Không có sản phẩm nào thuộc mức cảnh báo này.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = rows
+    .map((item) => {
+      const bs = item.stockByBranch || {};
+      let sevBadge = `<span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-2 py-1">🟢 An toàn</span>`;
+      if (item.severity === "CRITICAL") {
+        sevBadge = `<span class="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">🔴 Nguy cấp</span>`;
+      } else if (item.severity === "WARNING") {
+        sevBadge = `<span class="badge rounded-pill bg-warning-subtle text-warning border border-warning-subtle px-2 py-1">🟡 Cảnh báo sớm</span>`;
+      }
+
+      const daysText =
+        item.currentStock <= 0
+          ? `<span class="fw-bold text-danger">Hết hàng</span>`
+          : item.daysRemaining !== null
+            ? `<span class="fw-bold ${item.daysRemaining <= 7 ? "text-danger" : item.daysRemaining <= 14 ? "text-warning" : "text-success"}">~${item.daysRemaining} ngày</span>`
+            : `<span class="text-muted small">Chưa phát sinh bán</span>`;
+
+      let actionText = `<span class="text-muted small">Đủ hàng cho &gt;14 ngày</span>`;
+      const actionBtns = [];
+
+      if (item.transferSuggestion) {
+        const ts = item.transferSuggestion;
+        actionText = `<div class="small text-primary fw-semibold"><i class="fa-solid fa-right-left me-1"></i>Chuyển ${ts.qty} SP: ${getWarehouseLabel(ts.fromWarehouse)} &rarr; ${getWarehouseLabel(ts.toWarehouse)}</div>`;
+        actionBtns.push(`
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-primary rounded-3 btn-smart-transfer text-nowrap"
+            data-masp="${escapeHtml(item.masp)}"
+            data-from="${escapeHtml(ts.fromWarehouse)}"
+            data-to="${escapeHtml(ts.toWarehouse)}"
+            data-qty="${ts.qty}"
+          >
+            <i class="fa-solid fa-truck-fast me-1"></i>Chuyển kho
+          </button>
+        `);
+      }
+
+      if (item.recommendedRestock > 0) {
+        const restockLine = `<div class="small text-dark">Đề xuất nhập thêm: <strong>+${item.recommendedRestock} ${escapeHtml(item.donvitinh)}</strong></div>`;
+        actionText = item.transferSuggestion ? actionText + restockLine : restockLine;
+        if (isManager) {
+          const targetKho = selectedKho === "ALL" ? "KHO_TONG" : selectedKho;
+          actionBtns.push(`
+            <button
+              type="button"
+              class="btn btn-sm btn-primary rounded-3 btn-smart-restock text-nowrap"
+              data-masp="${escapeHtml(item.masp)}"
+              data-kho="${escapeHtml(targetKho)}"
+              data-qty="${item.recommendedRestock}"
+            >
+              <i class="fa-solid fa-plus me-1"></i>Nhập kho
+            </button>
+          `);
+        }
+      }
+
+      return `
+        <tr>
+          <td class="ps-3">
+            <div class="fw-bold text-dark">${escapeHtml(item.tensp)}</div>
+            <small class="text-muted">${escapeHtml(item.masp)} · ${escapeHtml(item.tendanhmuc)}</small>
+          </td>
+          <td class="text-center">
+            <span class="fs-6 fw-bold ${item.currentStock <= 3 ? "text-danger" : "text-dark"}">${item.currentStock}</span>
+          </td>
+          <td class="small">
+            <div>Kho Tổng: <strong>${bs.KHO_TONG ?? 0}</strong></div>
+            <div>TP.HCM: <strong>${bs.KHO_CN1 ?? 0}</strong> · HN: <strong>${bs.KHO_CN2 ?? 0}</strong></div>
+          </td>
+          <td class="text-center small">
+            <div class="fw-semibold">${item.dailyVelocity} SP/ngày</div>
+            <div class="text-muted">(${item.soldInPeriod} SP trong kỳ)</div>
+          </td>
+          <td class="text-center">${daysText}</td>
+          <td class="text-center">${sevBadge}</td>
+          <td>${actionText}</td>
+          <td class="text-end pe-3">
+            <div class="d-inline-flex gap-1 flex-nowrap">
+              ${actionBtns.length ? actionBtns.join("") : `<span class="text-muted small">Ổn định</span>`}
+            </div>
+          </td>
+        </tr>
+      `;
+    })
+    .join("");
 }
