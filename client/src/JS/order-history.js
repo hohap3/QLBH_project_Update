@@ -588,6 +588,12 @@ window.requestRmaForOrder = async function (maDonHang) {
     html: `
       <div class="text-start small">
         <div class="mb-2 text-muted">Đơn hàng áp dụng: <strong class="text-primary">#${maDonHang}</strong></div>
+        <div class="p-2 rounded-3 mb-3" style="background:#eff6ff; border:1px solid #bfdbfe; font-size:0.78rem; color:#1e3a8a; line-height:1.45;">
+          <div class="fw-bold mb-1"><i class="fa-solid fa-circle-info me-1"></i>Chính sách Đổi trả &amp; Bảo hành HP STORE:</div>
+          <div>• <strong>1 đổi 1 (30 ngày):</strong> Lỗi phần cứng NSX, còn nguyên hộp/phụ kiện.</div>
+          <div>• <strong>Hoàn tiền (30 ngày):</strong> Lỗi NSX hoặc sản phẩm chưa kích hoạt; hoàn trong 3–5 ngày làm việc.</div>
+          <div>• <strong>Bảo hành 12 tháng:</strong> Sửa chữa chính hãng miễn phí lỗi kỹ thuật (không áp dụng rơi vỡ/vào nước).</div>
+        </div>
         <div class="mb-3">
           <label class="form-label fw-semibold mb-1">Hình thức yêu cầu</label>
           <select id="swalRmaType" class="form-select form-select-sm">

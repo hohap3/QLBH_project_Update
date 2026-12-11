@@ -61,12 +61,18 @@ class RmaModel {
     const res = await pool.query(
       `SELECT dh.madonhang, dh.ngaydat, dh.trangthai, dh.tongtien,
               COALESCE(dh.manguoidung::text, kh.mand::text) AS owner_id,
-              COALESCE(dh.nguoinhan, kh.hoten, nd.hoten) AS tenkhachhang,
-              COALESCE(dh.sdtnguoinhan, kh.sdt, nd.sdt) AS sdt,
+              COALESCE(pgh.nguoinhan, kh.hoten, nd.hoten) AS tenkhachhang,
+              COALESCE(pgh.sdtnguoinhan, kh.sdt, nd.sdt) AS sdt,
               COALESCE(kh.email, nd.email) AS email
        FROM donhang dh
        LEFT JOIN khachhang kh ON dh.makh = kh.makh
-       LEFT JOIN nguoidung nd ON COALESCE(dh.manguoidung, kh.mand) = nd.mand
+       LEFT JOIN nguoidung nd ON COALESCE(dh.manguoidung::text, kh.mand::text) = nd.mand::text
+       LEFT JOIN LATERAL (
+         SELECT nguoinhan, sdtnguoinhan
+         FROM phieugiaohang
+         WHERE madonhang = dh.madonhang
+         LIMIT 1
+       ) pgh ON true
        WHERE dh.madonhang = $1
        LIMIT 1`,
       [maDonHang],
