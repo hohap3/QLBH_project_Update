@@ -81,19 +81,27 @@ class EmployeeController {
         });
       }
 
-      const MaND = crypto.randomUUID();
+      const MaND = `NV${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
       const salt = await bcrypt.genSalt(10);
       const MatKhauHash = await bcrypt.hash(MatKhau, salt);
 
       const newEmployee = await EmployeeModel.createEmployee({
         MaND,
-        TenDangNhap,
+        TenDangNhap: String(TenDangNhap).trim(),
         MatKhauHash,
-        HoTen,
-        Email,
-        SDT,
+        HoTen: HoTen ? String(HoTen).trim() : "",
+        Email: Email ? String(Email).trim() : "",
+        SDT: SDT ? String(SDT).trim() : "",
         MaVaiTro: MaVaiTro || "STAFF",
         MaChiNhanh: MaChiNhanh || null,
+      });
+
+      void AuditLogModel.logAction({
+        req,
+        phanHe: "NHAN_VIEN",
+        hanhDong: "THEM_NHAN_VIEN",
+        doiTuong: newEmployee.mand,
+        moTa: `Tạo mới tài khoản nhân viên "${newEmployee.TenDangNhap}" (${HoTen || ""}) — Vai trò: ${newEmployee.MaVaiTro}, Chi nhánh: ${newEmployee.MaChiNhanh || "Hội sở"}.`,
       });
 
       return res.status(201).json({
@@ -102,6 +110,7 @@ class EmployeeController {
         data: newEmployee,
       });
     } catch (error) {
+      console.error("CREATE EMPLOYEE ERROR:", error);
       if (error.code === "23505") {
         return res.status(400).json({
           success: false,

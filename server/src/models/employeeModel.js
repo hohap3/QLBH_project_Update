@@ -251,28 +251,39 @@ class EmployeeModel {
       const pool = await poolPromise;
       await ensureBranchesExist(pool);
 
-      const mand =
-        employeeData.MaND &&
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-          employeeData.MaND,
-        )
+      // Tự nhận diện kiểu cột mand (UUID hay VARCHAR(20)) & trangthai (BOOLEAN hay VARCHAR)
+      let isUuidCol = false;
+      let activeValue = true;
+      try {
+        const colInfo = await pool.query(
+          `SELECT column_name, data_type
+           FROM information_schema.columns
+           WHERE table_name = 'nguoidung' AND column_name IN ('mand', 'trangthai')`,
+        );
+        for (const col of colInfo.rows || []) {
+          if (col.column_name === "mand" && col.data_type === "uuid") {
+            isUuidCol = true;
+          }
+          if (col.column_name === "trangthai" && col.data_type !== "boolean") {
+            activeValue = "HOAT_DONG";
+          }
+        }
+      } catch {}
+
+      const mand = isUuidCol
+        ? employeeData.MaND &&
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            employeeData.MaND,
+          )
           ? employeeData.MaND
-          : crypto.randomUUID();
+          : crypto.randomUUID()
+        : employeeData.MaND && String(employeeData.MaND).length <= 20
+          ? String(employeeData.MaND)
+          : `NV${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
 
       const vaiTro = await resolveDbRoleCode(pool, employeeData.MaVaiTro || "STAFF");
       const chiNhanh =
         String(vaiTro).toUpperCase() === "ADMIN" ? null : employeeData.MaChiNhanh || null;
-
-      // Tự nhận diện kiểu cột trangthai (BOOLEAN trên Neon hoặc VARCHAR)
-      let activeValue = true;
-      try {
-        const colInfo = await pool.query(
-          `SELECT data_type FROM information_schema.columns WHERE table_name = 'nguoidung' AND column_name = 'trangthai' LIMIT 1`,
-        );
-        if (colInfo.rows[0]?.data_type !== "boolean") {
-          activeValue = "HOAT_DONG";
-        }
-      } catch {}
 
       const query = `
         INSERT INTO nguoidung (mand, tendangnhap, matkhauhash, hoten, email, sdt, mavaitro, machinhanh, trangthai)
