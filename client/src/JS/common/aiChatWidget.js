@@ -28,8 +28,9 @@ function escapeHtml(str) {
 function formatBotText(raw) {
   const safe = escapeHtml(raw);
   return safe
+    .replace(/(^|\n)[ \t]*[\*\-][ \t]+/g, "$1• ")
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/\*(.+?)\*/g, "<em>$1</em>")
+    .replace(/(^|[^\*])\*([^\s\*][^\*\n]*?)\*(?!\*)/g, "$1<em>$2</em>")
     .replace(/`(.+?)`/g, '<code class="px-1 rounded bg-light text-primary">$1</code>')
     .replace(/\n/g, "<br>");
 }
@@ -312,6 +313,10 @@ function injectStyles() {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
+      max-height: 90px;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: #cbd5e1 transparent;
     }
     .hp-ai-chip {
       border: 1px solid #cbd5e1;
@@ -419,6 +424,20 @@ export function initAiChatWidget() {
       ? `<button type="button" class="hp-ai-chip" data-q="Sản phẩm này có tốt không? Phù hợp với nhu cầu nào?">⭐ Máy này có tốt không?</button>`
       : "";
 
+    const defaultChipsHtml = `
+      ${contextualChipHtml}
+      <button type="button" class="hp-ai-chip" data-q="Hiện shop có mã giảm giá Voucher nào không?">🎟️ Mã giảm giá</button>
+      <button type="button" class="hp-ai-chip" data-q="Đơn hàng gần nhất của mình giao tới đâu rồi?">📦 Đơn của tôi</button>
+      <button type="button" class="hp-ai-chip" data-q="Shop đang có những mẫu iPhone nào?">📱 iPhone đang bán</button>
+      <button type="button" class="hp-ai-chip" data-q="Tư vấn laptop dưới 25 triệu">💻 Laptop &lt; 25tr</button>
+      <button type="button" class="hp-ai-chip" data-q="Tư vấn laptop gaming chơi game mượt">🎮 Laptop Gaming</button>
+      <button type="button" class="hp-ai-chip" data-q="Chính sách trả góp 0% tại shop như thế nào?">💳 Trả góp 0%</button>
+      <button type="button" class="hp-ai-chip" data-q="Kiểm tra tồn kho tại chi nhánh TP.HCM">🏪 Kho TP.HCM</button>
+      <button type="button" class="hp-ai-chip" data-q="Chính sách bảo hành và đổi trả của shop?">🛡️ Bảo hành</button>
+      <button type="button" class="hp-ai-chip" data-q="Địa chỉ cửa hàng và giờ mở cửa?">📍 Địa chỉ &amp; Giờ mở cửa</button>
+      <button type="button" class="hp-ai-chip" data-q="Hướng dẫn mình cách đặt hàng và dùng mã giảm giá">📖 Cách đặt hàng</button>
+    `;
+
     const wrapper = document.createElement("div");
     wrapper.id = WIDGET_ID;
     wrapper.innerHTML = `
@@ -452,11 +471,7 @@ export function initAiChatWidget() {
         <div class="hp-ai-messages" id="hpAiMessages"></div>
 
         <div class="hp-ai-quick-chips" id="hpAiQuickChips">
-          ${contextualChipHtml}
-          <button type="button" class="hp-ai-chip" data-q="Hiện shop có mã giảm giá Voucher nào không?">🎟️ Mã giảm giá</button>
-          <button type="button" class="hp-ai-chip" data-q="Đơn hàng gần nhất của mình giao tới đâu rồi?">📦 Đơn của tôi</button>
-          <button type="button" class="hp-ai-chip" data-q="Hướng dẫn mình cách đặt hàng và dùng mã giảm giá">📖 Cách đặt hàng</button>
-          <button type="button" class="hp-ai-chip" data-q="Tư vấn laptop dưới 25 triệu">💻 Laptop &lt; 25tr</button>
+          ${defaultChipsHtml}
         </div>
 
         <form class="hp-ai-footer" id="hpAiForm">
@@ -705,7 +720,7 @@ export function initAiChatWidget() {
         const nextChips = res.data?.quickReplies;
         if (Array.isArray(nextChips) && nextChips.length > 0 && quickChips) {
           quickChips.innerHTML = nextChips
-            .slice(0, 4)
+            .slice(0, 8)
             .map(
               (c) =>
                 `<button type="button" class="hp-ai-chip" data-q="${escapeHtml(c.query || c.label)}">${escapeHtml(c.label)}</button>`,
@@ -746,6 +761,7 @@ export function initAiChatWidget() {
       savedMessages = [];
       sessionStorage.removeItem(SESSION_KEY);
       msgBox.innerHTML = "";
+      if (quickChips) quickChips.innerHTML = defaultChipsHtml;
       renderWelcome();
     });
 

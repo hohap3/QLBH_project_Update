@@ -277,30 +277,52 @@ function selectRelevantProducts(allProducts, userMessage) {
     return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`).test(text);
   };
 
+  const GENERIC_CATEGORY_TOKENS = new Set([
+    "laptop", "notebook", "ultrabook", "book",
+    "dien", "thoai", "smartphone", "phone",
+    "tai", "nghe", "headphone", "earbuds",
+    "dong", "ho", "smartwatch", "watch",
+    "tablet", "bang", "phu", "kien", "accessor",
+  ]);
+
   let anyDirectNameMatch = false;
+  let anySpecificNameMatch = false;
   const scored = poolByPrice.map((p) => {
-    const nameAndCat = normalizeVi(
-      `${p.tensp || ""} ${p.tendanhmuc || ""} ${p.madanhmuc || ""}`,
-    );
+    const nameNorm = normalizeVi(p.tensp || "");
+    const catNorm = normalizeVi(`${p.tendanhmuc || ""} ${p.madanhmuc || ""}`);
     const descNorm = normalizeVi(p.mota || "");
     let score = 0;
+    let specificNameScore = 0;
     for (const tk of tokens) {
-      if (hasWord(nameAndCat, tk)) {
+      if (hasWord(nameNorm, tk)) {
         score += 15;
+        anyDirectNameMatch = true;
+        if (!GENERIC_CATEGORY_TOKENS.has(tk)) {
+          specificNameScore += 15;
+          anySpecificNameMatch = true;
+        }
+      } else if (hasWord(catNorm, tk)) {
+        score += 8;
         anyDirectNameMatch = true;
       } else if (tk.length >= 4 && hasWord(descNorm, tk)) {
         score += 4;
       }
     }
     if (Number(p.soluongton || 0) > 0) score += 2;
-    return { product: p, score };
+    return { product: p, score, specificNameScore };
   });
+
+  // Nếu khách nêu rõ tên hãng / dòng máy cụ thể (VD: iPhone, Samsung, MacBook, Dell...)
+  // và có sản phẩm khớp tên -> lọc chặt chỉ giữ đúng các sản phẩm khớp hãng/dòng đó
+  const candidatePool = anySpecificNameMatch
+    ? scored.filter((x) => x.specificNameScore > 0)
+    : scored;
 
   const wantsCheapest = /re nhat|gia thap|tiet kiem/.test(normMsg);
   const wantsExpensive = /dat nhat|cao cap|flagship|xin nhat/.test(normMsg);
   const wantsBestSeller = /ban chay|noi bat|hot|pho bien|nhieu nguoi mua/.test(normMsg);
 
-  scored.sort((a, b) => {
+  candidatePool.sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
     if (wantsCheapest) return Number(a.product.giaban) - Number(b.product.giaban);
     if (wantsExpensive) return Number(b.product.giaban) - Number(a.product.giaban);
@@ -308,22 +330,51 @@ function selectRelevantProducts(allProducts, userMessage) {
     return Number(b.product.tongdaban || 0) - Number(a.product.tongdaban || 0);
   });
 
+  const KNOWN_TECH_BRANDS = [
+    { key: "iphone", label: "iPhone" },
+    { key: "samsung", label: "Samsung" },
+    { key: "xiaomi", label: "Xiaomi" },
+    { key: "oppo", label: "OPPO" },
+    { key: "vivo", label: "Vivo" },
+    { key: "realme", label: "Realme" },
+    { key: "nokia", label: "Nokia" },
+    { key: "sony", label: "Sony" },
+    { key: "macbook", label: "MacBook" },
+    { key: "ipad", label: "iPad" },
+    { key: "airpods", label: "AirPods" },
+    { key: "dell", label: "Dell" },
+    { key: "asus", label: "ASUS" },
+    { key: "acer", label: "Acer" },
+    { key: "lenovo", label: "Lenovo" },
+    { key: "msi", label: "MSI" },
+    { key: "garmin", label: "Garmin" },
+  ];
+
+  const requestedBrand = KNOWN_TECH_BRANDS.find((b) => hasWord(normMsg, b.key)) || null;
+  const missingBrand =
+    requestedBrand && !anySpecificNameMatch ? requestedBrand.label : null;
+
   const hasDirectMatch =
     anyDirectNameMatch ||
     matchedCategories.length > 0 ||
     Boolean(minPrice || maxPrice) ||
+    Boolean(requestedBrand) ||
     wantsCheapest ||
     wantsExpensive ||
     wantsBestSeller;
 
   return {
-    suggested: scored.slice(0, 4).map((x) => x.product),
-    categoryMatchedAll: poolByCategory,
+    suggested: candidatePool.slice(0, 4).map((x) => x.product),
+    categoryMatchedAll: anySpecificNameMatch
+      ? candidatePool.map((x) => x.product)
+      : poolByCategory,
     matchedCategoryLabels: matchedCategories.map((c) => c.label),
     isExclusionQuery: false,
     relaxedPrice,
     priceIntent: { minPrice, maxPrice },
     hasDirectMatch,
+    anySpecificNameMatch,
+    missingBrand,
   };
 }
 
@@ -386,6 +437,19 @@ function detectUsageNeed(normMsg) {
 function selectProductsForNeed(poolProducts, needInfo, priceIntent) {
   let pool = poolProducts.filter((p) => Number(p.soluongton || 0) > 0);
   if (pool.length === 0) pool = poolProducts;
+
+  if (
+    priceIntent &&
+    (priceIntent.minPrice !== null || priceIntent.maxPrice !== null)
+  ) {
+    pool = pool.filter((p) => {
+      const price = Number(p.giaban || 0);
+      if (priceIntent.minPrice !== null && price < priceIntent.minPrice) return false;
+      if (priceIntent.maxPrice !== null && price > priceIntent.maxPrice) return false;
+      return true;
+    });
+  }
+  if (pool.length === 0) return [];
 
   const scored = pool.map((p) => {
     const hay = normalizeVi(
@@ -570,6 +634,7 @@ function buildLocalFallbackReply(
   isPointsQuery = false,
   hasDirectMatch = true,
   history = [],
+  missingBrand = null,
 ) {
   const norm = normalizeVi(userMessage);
 
@@ -918,6 +983,10 @@ function buildLocalFallbackReply(
     return `${idx + 1}. **${p.tensp}** — **${priceStr}** (${stockStr})`;
   });
 
+  if (missingBrand) {
+    return `Hiện tại **HP STORE** chưa kinh doanh hoặc đang tạm hết dòng **${missingBrand}** trong kho. Bạn có thể tham khảo các mẫu **${catText}** chính hãng đang có sẵn bên dưới nhé:\n\n${lines.join("\n")}\n\nBạn bấm vào thẻ sản phẩm bên dưới để xem chi tiết cấu hình hoặc nhắn mình so sánh 2 mẫu nhé!`;
+  }
+
   return `Dựa trên kho hàng thực tế của **HP STORE**, mình gợi ý các mẫu **${catText}** phù hợp${priceNote}:\n\n${lines.join("\n")}\n\nBạn bấm vào thẻ sản phẩm bên dưới để xem chi tiết cấu hình và đặt mua ngay nhé!`;
 }
 
@@ -1019,9 +1088,11 @@ async function callGeminiWithGuardrail(
 
   const contextHint = queryContext.isExclusionQuery
     ? `LƯU Ý ĐẶC BIỆT: Khách đang hỏi các sản phẩm KHÁC / NGOÀI nhóm [${queryContext.matchedCategoryLabels.join(", ")}]. Hãy giới thiệu rõ các danh mục khác hiện có và KHÔNG liệt kê lại nhóm khách muốn loại trừ.`
-    : queryContext.matchedCategoryLabels.length > 0
-      ? `LƯU Ý ĐẶC BIỆT: Khách đang hỏi riêng nhóm [${queryContext.matchedCategoryLabels.join(", ")}]. Chỉ tư vấn đúng nhóm này.`
-      : "";
+    : queryContext.missingBrand
+      ? `LƯU Ý ĐẶC BIỆT: Khách đang hỏi dòng/hãng [${queryContext.missingBrand}] nhưng trong kho JSON hiện KHÔNG có sản phẩm nào thuộc hãng này. Hãy thông báo rõ ràng rằng shop hiện chưa có ${queryContext.missingBrand}, sau đó mới gợi ý các mẫu ${queryContext.matchedCategoryLabels.join(", ") || "tương đương"} đang có sẵn trong JSON.`
+      : queryContext.matchedCategoryLabels.length > 0
+        ? `LƯU Ý ĐẶC BIỆT: Khách đang hỏi riêng nhóm [${queryContext.matchedCategoryLabels.join(", ")}]. Chỉ tư vấn đúng nhóm này.`
+        : "";
 
   const systemInstruction = `
 Bạn là chuyên viên tư vấn công nghệ thân thiện, am hiểu và tận tâm của cửa hàng **HP STORE** (Việt Nam).
@@ -1196,6 +1267,8 @@ const aiChatController = {
                  COALESCE((SELECT COUNT(*)::int FROM danhgia_sanpham WHERE masp = sp.masp), 0) AS sodanhgia
           FROM sanpham sp
           LEFT JOIN danhmuc dm ON sp.madanhmuc = dm.madanhmuc
+          WHERE LOWER(COALESCE(sp.tensp, '')) NOT LIKE '%test%'
+            AND COALESCE(sp.giaban, 0) >= 10000
           ORDER BY tongdaban DESC, sp.masp DESC
           LIMIT 60
         `);
@@ -1207,6 +1280,8 @@ const aiChatController = {
                  COALESCE((SELECT SUM(soluong) FROM chitiet_donhang WHERE masp = sp.masp), 0)::int AS tongdaban
           FROM sanpham sp
           LEFT JOIN danhmuc dm ON sp.madanhmuc = dm.madanhmuc
+          WHERE LOWER(COALESCE(sp.tensp, '')) NOT LIKE '%test%'
+            AND COALESCE(sp.giaban, 0) >= 10000
           ORDER BY tongdaban DESC, sp.masp DESC
           LIMIT 60
         `);
@@ -1345,6 +1420,14 @@ const aiChatController = {
           reply: pointsReply,
           source: "points-lookup",
           products: [],
+          quickReplies: [
+            { label: "🎟️ Mã giảm giá", query: "Shop đang có mã giảm giá nào?" },
+            { label: "📦 Đơn của tôi", query: "Kiểm tra đơn hàng của tôi" },
+            { label: "📱 iPhone đang bán", query: "Shop đang có những mẫu iPhone nào?" },
+            { label: "💻 Laptop < 25tr", query: "Tư vấn laptop dưới 25 triệu" },
+            { label: "💳 Trả góp 0%", query: "Chính sách trả góp 0% tại shop như thế nào?" },
+            { label: "📖 Cách đặt hàng", query: "Hướng dẫn mình cách đặt hàng và dùng mã giảm giá" },
+          ],
         });
       }
 
@@ -1371,6 +1454,14 @@ const aiChatController = {
           reply: orderReply,
           source: "order-lookup",
           products: [],
+          quickReplies: [
+            { label: "⭐ Điểm HP Member", query: "Mình đang có bao nhiêu điểm tích lũy?" },
+            { label: "🎟️ Mã giảm giá", query: "Shop đang có mã giảm giá nào?" },
+            { label: "🛡️ Bảo hành & Đổi trả", query: "Chính sách bảo hành và đổi trả của shop?" },
+            { label: "📱 iPhone đang bán", query: "Shop đang có những mẫu iPhone nào?" },
+            { label: "💻 Laptop Gaming", query: "Tư vấn laptop gaming giúp mình" },
+            { label: "📞 Gặp nhân viên", query: "Cho mình số hotline gặp nhân viên tư vấn" },
+          ],
         });
       }
 
@@ -1382,10 +1473,22 @@ const aiChatController = {
         isExclusionQuery,
         relaxedPrice,
         priceIntent,
+        missingBrand,
       } = selection;
 
-      // Nếu khách trả lời ngắn xác nhận ("có, mong bạn tư vấn giúp tôi") -> lấy đúng sản phẩm vừa được nhắc trong lịch sử chat!
-      if (!focusedProduct && isAffirmativeFollowUp(norm) && matchedCategoryLabels.length === 0) {
+      const isInstallmentFollowUp =
+        /tra gop/.test(norm) &&
+        !focusedProduct &&
+        !selection.anySpecificNameMatch &&
+        !/chinh sach|nhu the nao|thu tuc|dieu kien/.test(norm);
+
+      // Nếu khách trả lời ngắn xác nhận ("có, mong bạn tư vấn giúp tôi") hoặc hỏi tiếp "Tính trả góp 0%"
+      // -> tự lấy đúng sản phẩm vừa được nhắc trong lịch sử chat!
+      if (
+        !focusedProduct &&
+        ((isAffirmativeFollowUp(norm) && matchedCategoryLabels.length === 0) ||
+          isInstallmentFollowUp)
+      ) {
         const histProd = findMentionedProductFromHistory(allProducts, history);
         if (histProd) {
           focusedProduct = histProd;
@@ -1414,6 +1517,9 @@ const aiChatController = {
           const pickedForNeed = selectProductsForNeed(needPool, usageNeed, priceIntent);
           if (pickedForNeed.length > 0) {
             suggested = pickedForNeed;
+          } else if (priceIntent.minPrice !== null || priceIntent.maxPrice !== null) {
+            suggested = [];
+            relaxedPrice = true;
           }
         }
       }
@@ -1501,6 +1607,7 @@ const aiChatController = {
           false,
           selection.hasDirectMatch,
           history,
+          missingBrand,
         );
       }
 
@@ -1526,12 +1633,14 @@ const aiChatController = {
             soluongton: Math.round(Number(p.soluongton || 0)),
           }));
 
-      // Gợi ý câu hỏi tiếp theo động (Dynamic Quick Replies) theo đúng ngữ cảnh vừa trả lời
+      // Gợi ý câu hỏi tiếp theo động (Dynamic Quick Replies) đa dạng theo đúng ngữ cảnh vừa trả lời
       let quickReplies = [
+        { label: "📱 iPhone đang bán", query: "Shop đang có những mẫu iPhone nào?" },
         { label: "💻 Laptop Gaming", query: "Tư vấn laptop gaming giúp mình" },
-        { label: "📱 Điện thoại chụp ảnh đẹp", query: "Điện thoại nào chụp ảnh đẹp?" },
+        { label: "💻 Laptop < 25tr", query: "Tư vấn laptop dưới 25 triệu" },
         { label: "🎟️ Mã giảm giá", query: "Shop đang có mã giảm giá nào?" },
         { label: "📦 Đơn của tôi", query: "Kiểm tra đơn hàng của tôi" },
+        { label: "💳 Trả góp 0%", query: "Chính sách trả góp 0% tại shop như thế nào?" },
       ];
 
       if (finalProducts.length >= 2) {
@@ -1541,12 +1650,26 @@ const aiChatController = {
           { label: `⚖️ So sánh 2 mẫu đầu`, query: `So sánh ${p1} và ${p2}` },
           { label: "💳 Tính trả góp 0%", query: `Tính trả góp 0% cho ${p1}` },
           { label: "🏪 Kho TP.HCM còn không?", query: `TP.HCM còn ${p1} không?` },
+          { label: "🏪 Kho Hà Nội còn không?", query: `Hà Nội còn ${p1} không?` },
           { label: "🎟️ Áp mã giảm giá", query: "Shop đang có mã giảm giá nào?" },
+          { label: "🛡️ Bảo hành & Đổi trả", query: "Chính sách bảo hành và đổi trả của shop?" },
+        ];
+      } else if (finalProducts.length === 1) {
+        const p1 = finalProducts[0].tensp.split(" ").slice(0, 3).join(" ");
+        quickReplies = [
+          { label: "💳 Tính trả góp 0%", query: `Tính trả góp 0% cho ${p1}` },
+          { label: "🏪 Kho TP.HCM còn không?", query: `TP.HCM còn ${p1} không?` },
+          { label: "🏪 Kho Hà Nội còn không?", query: `Hà Nội còn ${p1} không?` },
+          { label: "🎟️ Áp mã giảm giá", query: "Shop đang có mã giảm giá nào?" },
+          { label: "🛡️ Bảo hành & Đổi trả", query: "Chính sách bảo hành và đổi trả của shop?" },
+          { label: "📖 Cách đặt hàng", query: "Hướng dẫn mình cách đặt hàng và dùng mã giảm giá" },
         ];
       } else if (isUnknownOrClarify) {
         quickReplies = [
-          { label: "💻 Tư vấn Laptop", query: "Tư vấn laptop văn phòng cho sinh viên" },
-          { label: "📱 Tư vấn Điện thoại", query: "Tư vấn điện thoại chụp ảnh đẹp" },
+          { label: "📱 Xem iPhone", query: "Shop đang có những mẫu iPhone nào?" },
+          { label: "💻 Laptop văn phòng", query: "Tư vấn laptop văn phòng cho sinh viên" },
+          { label: "🎮 Laptop Gaming", query: "Tư vấn laptop gaming chơi game mượt" },
+          { label: "🎟️ Mã giảm giá", query: "Shop đang có mã giảm giá nào?" },
           { label: "📍 Địa chỉ & Giờ mở cửa", query: "Địa chỉ cửa hàng và giờ mở cửa?" },
           { label: "📞 Gặp nhân viên", query: "Cho mình số hotline gặp nhân viên tư vấn" },
         ];
