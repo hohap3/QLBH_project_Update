@@ -176,9 +176,21 @@ const pageUrls = {
   "danh-muc": "/src/pages/danh-muc.html",
   "nha-cung-cap": "/src/pages/nha-cung-cap.html",
   "don-hang": "/src/pages/don-hang.html",
+  "doi-tra": "/src/pages/doi-tra.html",
   "quanly-khohang": "/src/pages/quanly-khohang.html",
   "update-pass": "/src/pages/update-pass.html",
   "cai-dat": "/src/pages/cai-dat.html",
+};
+
+const STAFF_PAGE_TITLES = {
+  "san-pham": "Quản lý sản phẩm",
+  "danh-muc": "Quản lý danh mục",
+  "nha-cung-cap": "Quản lý nhà cung cấp",
+  "don-hang": "Quản lý đơn hàng",
+  "doi-tra": "Đổi trả & Bảo hành (RMA)",
+  "quanly-khohang": "Quản lý kho hàng",
+  "update-pass": "Đổi mật khẩu",
+  "cai-dat": "Cài đặt hệ thống",
 };
 
 // 2. Hàm chuyển đổi trang động bằng Fetch API
@@ -200,6 +212,11 @@ async function switchPage(pageKey, title) {
 
     const html = await response.text();
     contentArea.innerHTML = html;
+
+    const titleEl = document.getElementById("staffPageTitle");
+    if (titleEl) {
+      titleEl.textContent = STAFF_PAGE_TITLES[pageKey] || title || "Không gian nhân viên";
+    }
 
     // Lưu lại trang hiện tại của nhân viên để không bị mất khi F5 (Refresh)
     localStorage.setItem("current_employee_page", pageKey);
@@ -225,6 +242,12 @@ async function switchPage(pageKey, title) {
       case "don-hang": {
         const { initOrderManager } = await import("./pages/don-hang.js");
         initOrderManager();
+        break;
+      }
+
+      case "doi-tra": {
+        const { initRmaManager } = await import("./pages/doi-tra.js");
+        initRmaManager();
         break;
       }
 

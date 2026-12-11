@@ -1,89 +1,224 @@
-body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+/* client/src/styles/employeeManage.css — Slate Navy & Blue Tech Enterprise Workspace */
+body.staff-shell-body {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
-  background-color: #f8f9fa;
+  background-color: #f8fafc;
+  color: #0f172a;
+  margin: 0;
+  padding: 0;
 }
 
-.table-container {
+.staff-layout {
+  display: flex;
+  min-height: 100vh;
+}
+
+/* Fixed Left Sidebar */
+.staff-sidebar {
+  width: 264px;
+  min-width: 264px;
+  background: linear-gradient(180deg, #0f172a 0%, #111827 100%);
+  color: #e2e8f0;
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1020;
+  border-right: 1px solid rgba(148, 163, 184, 0.14);
+  box-shadow: 4px 0 24px rgba(15, 23, 42, 0.12);
+}
+
+.staff-sidebar-header {
+  padding: 18px 18px 14px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  display: flex;
+  flex-direction: column;
+}
+
+.staff-brand-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+  flex-shrink: 0;
+}
+
+.staff-sidebar-nav {
+  padding: 14px 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.staff-sidebar-nav::-webkit-scrollbar {
+  width: 5px;
+}
+.staff-sidebar-nav::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.3);
+  border-radius: 4px;
+}
+
+.staff-nav-group-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: #64748b;
+  padding: 6px 10px 4px;
+}
+
+.staff-nav-item {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: #cbd5e1;
+  text-decoration: none;
+  font-size: 13.5px;
+  font-weight: 500;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+  white-space: nowrap;
+}
+
+.staff-nav-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.staff-nav-left i {
+  width: 18px;
+  text-align: center;
+  font-size: 14px;
+  color: #94a3b8;
+  transition: color 0.16s ease;
+}
+
+.staff-nav-item:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+}
+
+.staff-nav-item:hover .staff-nav-left i {
+  color: #60a5fa;
+}
+
+.staff-nav-item.active {
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.32);
+}
+
+.staff-nav-item.active .staff-nav-left i {
+  color: #ffffff;
+}
+
+.staff-sidebar-footer {
+  padding: 14px 16px 16px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  background: rgba(15, 23, 42, 0.65);
+}
+
+.staff-user-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.staff-logout-btn {
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+  border-radius: 9px;
+  padding: 7px 12px;
+  transition: all 0.16s ease;
+}
+
+.staff-logout-btn:hover {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+
+/* Main Content Area */
+.staff-main-wrapper {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+@media (min-width: 992px) {
+  .staff-main-wrapper {
+    margin-left: 264px;
+  }
+}
+
+.staff-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 1010;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+
+.staff-content-area {
+  flex: 1;
+  padding: 20px 24px;
+  background: #f8fafc;
+}
+
+@media (max-width: 767.98px) {
+  .staff-topbar {
+    padding: 10px 14px;
+  }
+  .staff-content-area {
+    padding: 14px;
+  }
+}
+
+/* Đồng bộ màu Blue Tech cho các trang con load bên trong workspace */
+.staff-content-area .warehouse-container {
+  padding: 0 !important;
+  background: transparent !important;
+  min-height: auto !important;
+}
+
+.staff-content-area .table-container {
   background-color: #ffffff;
   border-radius: 16px;
   overflow: hidden;
 }
 
-.form-control:focus,
-.form-select:focus {
-  box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.15);
-}
-
-.text-xs {
-  font-size: 0.7rem;
-}
-
-/* Hiệu ứng mượt mà khi hover vào các dòng của bảng nhân viên */
-.table hover tbody tr {
-  transition: background-color 0.2s ease-in-out;
-}
-
-.bg-success-subtle {
-  background-color: #d1e7dd !important;
-  color: #0f5132 !important;
-}
-.bg-danger-subtle {
-  background-color: #f8d7da !important;
-  color: #842029 !important;
-}
-.warehouse-container {
-  padding: 2rem;
-  background-color: #f8f9fa;
-  min-height: 100vh;
-}
-.filter-card {
-  background: #ffffff;
-  border-radius: 12px;
-}
-
-/* Thiết lập chiều cao cố định cho Sidebar bằng chiều cao màn hình */
-.sidebar {
-  position: fixed;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 100;
-  height: 100vh;
-}
-
-/* Tinh chỉnh thanh cuộn của sidebarMenu mượt mà và thẩm mỹ hơn */
-#sidebarMenu::-webkit-scrollbar {
-  width: 5px; /* Độ rộng thanh cuộn nhỏ gọn */
-}
-
-#sidebarMenu::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-#sidebarMenu::-webkit-scrollbar-thumb {
-  background: #cbd5e1; /* Màu của thanh cuộn */
-  border-radius: 4px;
-}
-
-#sidebarMenu::-webkit-scrollbar-thumb:hover {
-  background: #475569;
-}
-
-/* Đảm bảo khối nội dung chính không bị che khuất do Sidebar dùng position: fixed */
-@media (min-width: 768px) {
-  .sidebar + div {
-    margin-left: 25%; /* Khớp với col-md-3 */
-  }
-}
-@media (min-width: 992px) {
-  .sidebar + div {
-    margin-left: 25%; /* Khớp với col-lg-3 */
-  }
-}
-
-#empEmail {
-  color: white;
+.staff-content-area .form-control:focus,
+.staff-content-area .form-select:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 0.2rem rgba(37, 99, 235, 0.14);
 }
