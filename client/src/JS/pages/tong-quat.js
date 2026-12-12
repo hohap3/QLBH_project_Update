@@ -1048,6 +1048,14 @@ document.addEventListener("click", async function (e) {
     await exportDashboardExcel();
     return;
   }
+  if (e.target.closest("#btnAiBusinessInsights")) {
+    await runAiBusinessInsights();
+    return;
+  }
+  if (e.target.closest("#btnCloseAiInsights")) {
+    document.getElementById("aiBusinessInsightsCard")?.classList.add("d-none");
+    return;
+  }
   if (e.target.closest("#btnQuickThisMonth") && yearEl && monthEl) {
     yearEl.value = String(now.getFullYear());
     monthEl.value = String(now.getMonth() + 1);
@@ -1272,6 +1280,64 @@ async function exportDashboardExcel() {
     URL.revokeObjectURL(url);
   } catch (err) {
     console.error("Lỗi xuất báo cáo Excel Dashboard:", err);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
+  }
+}
+
+// 🟢 AI CỐ VẤN KINH DOANH TRÊN DASHBOARD (PHÂN TÍCH DOANH THU, CHI NHÁNH, TỒN KHO, ĐỔI TRẢ)
+async function runAiBusinessInsights() {
+  const btn = document.getElementById("btnAiBusinessInsights");
+  const card = document.getElementById("aiBusinessInsightsCard");
+  const titleEl = document.getElementById("aiBusinessInsightsTitle");
+  const bodyEl = document.getElementById("aiBusinessInsightsBody");
+  if (!card || !bodyEl) return;
+
+  const { year, month } = getSelectedPeriod();
+  const origHtml = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>AI đang phân tích...`;
+  }
+
+  card.classList.remove("d-none");
+  bodyEl.innerHTML = `<div class="text-muted py-2"><span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang tổng hợp doanh thu, hiệu suất 3 chi nhánh, tồn kho và đơn hàng...</div>`;
+
+  const esc = (v) =>
+    String(v ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+
+  try {
+    const res = await axios.get(`${BASE_URL}/ai/business-insights`, {
+      params: { year, month },
+      ...getAuthHeaders(),
+    });
+    if (!res.data?.success || !res.data?.data) {
+      throw new Error(res.data?.message || "Không nhận được dữ liệu phân tích.");
+    }
+    const d = res.data.data;
+    if (titleEl) {
+      titleEl.innerText = `AI Cố vấn kinh doanh · ${d.periodLabel || ""}`;
+    }
+    const recsHtml = (d.recommendations || [])
+      .map(
+        (rec) =>
+          `<li class="mb-1"><i class="fa-solid fa-circle-check text-primary me-2"></i>${esc(rec)}</li>`,
+      )
+      .join("");
+
+    bodyEl.innerHTML = `
+      <p class="fw-semibold text-dark mb-2" style="line-height: 1.55;">${esc(d.overview || "")}</p>
+      <div class="fw-bold text-primary mb-1" style="font-size: 0.85rem;">Đề xuất hành động ưu tiên:</div>
+      <ul class="list-unstyled mb-0 ps-1" style="line-height: 1.55;">${recsHtml}</ul>
+    `;
+  } catch (err) {
+    bodyEl.innerHTML = `<div class="text-danger"><i class="fa-solid fa-triangle-exclamation me-1"></i>${esc(err.response?.data?.message || err.message || "Không thể phân tích lúc này.")}</div>`;
   } finally {
     if (btn) {
       btn.disabled = false;

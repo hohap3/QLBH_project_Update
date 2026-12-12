@@ -1188,6 +1188,57 @@ function setupStickyMobileBar() {
 
     setupStarPicker();
     fetchReviews();
+    loadAiReviewSummary();
+
+    async function loadAiReviewSummary() {
+      const box = document.getElementById("aiReviewSummaryBox");
+      if (!box || !currentProductId) return;
+      try {
+        const res = await axios.get(
+          `${BASE_URL}/ai/review-summary/${encodeURIComponent(currentProductId)}`,
+        );
+        if (!res.data?.success || !res.data?.hasReviews || !res.data?.data) {
+          box.classList.add("d-none");
+          return;
+        }
+        const d = res.data.data;
+        const escText = (v) =>
+          String(v ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        const prosHtml = (d.pros || [])
+          .map(
+            (p) =>
+              `<span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-2 py-1"><i class="fa-solid fa-thumbs-up me-1"></i>${escText(p)}</span>`,
+          )
+          .join(" ");
+        const consHtml = (d.cons || [])
+          .map(
+            (c) =>
+              `<span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1"><i class="fa-solid fa-circle-exclamation me-1"></i>${escText(c)}</span>`,
+          )
+          .join(" ");
+
+        box.innerHTML = `
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <div class="fw-bold text-primary d-flex align-items-center gap-2" style="font-size: 0.92rem;">
+              <i class="fa-solid fa-wand-magic-sparkles"></i>
+              <span>AI tóm tắt từ ${Number(d.totalReviews || 0)} đánh giá thực tế</span>
+            </div>
+            <span class="badge rounded-pill bg-primary text-white px-3 py-1" style="font-size: 0.78rem;">
+              ${Number(d.satisfactionPct || 0)}% khách hài lòng
+            </span>
+          </div>
+          <p class="mb-2 text-dark small" style="line-height: 1.55;">${escText(d.summary || "")}</p>
+          ${prosHtml || consHtml ? `<div class="d-flex flex-wrap gap-1">${prosHtml} ${consHtml}</div>` : ""}
+        `;
+        box.classList.remove("d-none");
+      } catch {
+        box.classList.add("d-none");
+      }
+    }
 
     // Lọc đánh giá
     const filterBar = document.getElementById("reviewFilterBar");

@@ -938,6 +938,66 @@ export async function initProductManager() {
     };
   }
 
+  // --- AI GỢI Ý MÔ TẢ SẢN PHẨM TỰ ĐỘNG (THÊM & SỬA) ---
+  const bindAiDescButton = (btnId, nameId, catId, priceId, targetTextareaId) => {
+    const btn = document.getElementById(btnId);
+    if (!btn) return;
+    btn.onclick = async () => {
+      const tenSP = document.getElementById(nameId)?.value?.trim() || "";
+      const catSel = document.getElementById(catId);
+      const danhMuc =
+        catSel?.options?.[catSel.selectedIndex]?.text || catSel?.value || "";
+      const giaBan = document.getElementById(priceId)?.value || 0;
+      const textarea = document.getElementById(targetTextareaId);
+
+      if (tenSP.length < 2) {
+        Swal.fire(
+          "Thiếu tên sản phẩm",
+          "Vui lòng nhập Tên sản phẩm trước để AI viết mô tả chính xác nhất!",
+          "warning",
+        );
+        return;
+      }
+
+      const origHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>AI đang viết...`;
+
+      try {
+        let token = localStorage.getItem("token") || "";
+        if (!token) {
+          try {
+            const u = JSON.parse(
+              localStorage.getItem("hpstore_user") || localStorage.getItem("user") || "{}",
+            );
+            token = u?.token || "";
+          } catch {}
+        }
+        const res = await axios.post(
+          `${BASE_URL}/ai/generate-description`,
+          { tenSP, danhMuc, giaBan },
+          token ? { headers: { Authorization: `Bearer ${token}` } } : {},
+        );
+        if (res.data?.success && res.data?.description && textarea) {
+          textarea.value = res.data.description;
+          textarea.focus();
+        }
+      } catch (err) {
+        Swal.fire(
+          "Không thể tạo mô tả",
+          err.response?.data?.message || "Vui lòng thử lại sau ít giây!",
+          "error",
+        );
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
+    };
+  };
+
+  bindAiDescButton("btnAiDescAdd", "addTenSP", "addMaDanhMuc", "addGiaBan", "addMoTa");
+  bindAiDescButton("btnAiDescEdit", "editTenSP", "editMaDanhMuc", "editGiaBan", "editMoTa");
+
   // --- KHỞI CHẠY LẦN ĐẦU THEO THỨ TỰ AN TOÀN ---
   setupImagePreview("editFileHinhAnh", "editImagePreview");
   setupImagePreview("addFileHinhAnh", "addImgPreview");
