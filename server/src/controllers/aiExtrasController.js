@@ -471,7 +471,7 @@ Cấu trúc: 1 câu giới thiệu hấp dẫn, sau đó 4 gạch đầu dòng (
           { label: "Doanh thu", score: revenueScore, max: 30 },
           { label: "Hoàn tất đơn", score: fulfillmentScore, max: 25 },
           { label: "An toàn kho", score: inventoryScore, max: 25 },
-          { label: "Hậu mãi RMA", score: afterSalesScore, max: 20 },
+          { label: "Đổi trả & Bảo hành", score: afterSalesScore, max: 20 },
         ],
       };
 
