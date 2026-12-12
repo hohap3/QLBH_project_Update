@@ -79,14 +79,25 @@
               <label class="form-label small fw-bold text-uppercase text-muted"
                 >Mã Danh Mục <span class="text-danger">*</span></label
               >
-              <input
-                type="text"
-                class="form-control py-2"
-                id="maDanhMuc"
-                name="MaDanhMuc"
-                placeholder="Ví dụ: SmartPhone, Laptop, HeadPhone"
-                required
-              />
+              <div class="input-group">
+                <input
+                  type="text"
+                  class="form-control py-2"
+                  id="maDanhMuc"
+                  name="MaDanhMuc"
+                  maxlength="20"
+                  placeholder="Tự sinh (VD: DM261212A4F9)"
+                  required
+                />
+                <button
+                  type="button"
+                  class="btn btn-outline-primary"
+                  id="btnGenCatCode"
+                  title="Tạo mã danh mục ngẫu nhiên mới"
+                >
+                  <i class="fa-solid fa-rotate"></i>
+                </button>
+              </div>
             </div>
             <div class="mb-3">
               <label class="form-label small fw-bold text-uppercase text-muted"

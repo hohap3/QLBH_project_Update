@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const productModel = require("../models/productManagerModel");
 const AuditLogModel = require("../models/auditLogModel");
 const XLSX = require("xlsx");
@@ -105,8 +106,19 @@ const productManagerController = {
       const extraFiles =
         (req.files && req.files.HinhAnhPhu) || [];
 
+      let rawMaSP = String(req.body.MaSP || "").trim();
+      if (!rawMaSP) {
+        const ymd = new Date().toISOString().slice(2, 10).replace(/-/g, "");
+        rawMaSP = `SP${ymd}${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+      }
+      if (rawMaSP.length > 20) {
+        return res.status(400).json({
+          message: "Mã sản phẩm tối đa 20 ký tự!",
+        });
+      }
+
       const productData = {
-        MaSP: req.body.MaSP,
+        MaSP: rawMaSP,
         TenSP: req.body.TenSP,
         GiaNhap: parseFloat(req.body.GiaNhap) || 0,
         GiaBan: parseFloat(req.body.GiaBan) || 0,
@@ -140,6 +152,11 @@ const productManagerController = {
       res.status(201).json({ message: "Thêm sản phẩm thành công" });
     } catch (error) {
       console.error("Lỗi thêm SP:", error.message);
+      if (error.code === "23505") {
+        return res.status(409).json({
+          message: "Mã sản phẩm này đã tồn tại! Vui lòng bấm nút Tạo mã mới.",
+        });
+      }
       res
         .status(500)
         .json({ message: "Lỗi khi thêm sản phẩm", error: error.message });

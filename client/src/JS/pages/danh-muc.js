@@ -146,15 +146,40 @@ export async function initCategoryManager() {
     });
   };
 
+  const generateCategoryCode = () => {
+    const now = new Date();
+    const ymd =
+      String(now.getFullYear()).slice(-2) +
+      String(now.getMonth() + 1).padStart(2, "0") +
+      String(now.getDate()).padStart(2, "0");
+    const rand = Math.floor(0x1000 + Math.random() * 0xefff)
+      .toString(16)
+      .toUpperCase();
+    return `DM${ymd}${rand}`; // 12 ký tự <= VARCHAR(20)
+  };
+
   const resetForm = () => {
     categoryForm.reset();
     const maInput = document.getElementById("maDanhMuc");
     const tenInput = document.getElementById("tenDanhMuc");
+    const genBtn = document.getElementById("btnGenCatCode");
     [maInput, tenInput].forEach((el) => el.classList.remove("is-invalid"));
     maInput.readOnly = false;
     maInput.classList.remove("bg-light");
+    maInput.value = generateCategoryCode();
+    if (genBtn) genBtn.classList.remove("d-none");
     modalTitle.innerText = "Thêm Danh Mục Mới";
   };
+
+  const btnGenCatCode = document.getElementById("btnGenCatCode");
+  if (btnGenCatCode) {
+    btnGenCatCode.onclick = () => {
+      const maInput = document.getElementById("maDanhMuc");
+      if (maInput && !maInput.readOnly) {
+        maInput.value = generateCategoryCode();
+      }
+    };
+  }
 
   // --- Event Handlers ---
 
@@ -274,6 +299,7 @@ export async function initCategoryManager() {
         maInput.value = data.madanhmuc;
         maInput.readOnly = true;
         maInput.classList.add("bg-light");
+        document.getElementById("btnGenCatCode")?.classList.add("d-none");
 
         document.getElementById("tenDanhMuc").value = data.tendanhmuc;
         document.getElementById("moTaDanhMuc").value = data.mota || "";

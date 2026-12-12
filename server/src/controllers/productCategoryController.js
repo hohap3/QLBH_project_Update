@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const categoryModel = require("../models/productCategoryModel");
 
 const productCategoryController = {
@@ -52,13 +53,21 @@ const productCategoryController = {
   // API Thêm danh mục
   addCategory: async (req, res) => {
     try {
-      if (!req.body.MaDanhMuc || !req.body.TenDanhMuc) {
+      let rawMaDM = String(req.body.MaDanhMuc || "").trim();
+      if (!rawMaDM) {
+        const ymd = new Date().toISOString().slice(2, 10).replace(/-/g, "");
+        rawMaDM = `DM${ymd}${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+      }
+      if (rawMaDM.length > 20) {
+        return res.status(400).json({ message: "Mã danh mục tối đa 20 ký tự!" });
+      }
+      if (!req.body.TenDanhMuc || !String(req.body.TenDanhMuc).trim()) {
         return res
           .status(400)
-          .json({ message: "Mã và Tên danh mục là bắt buộc" });
+          .json({ message: "Tên danh mục là bắt buộc" });
       }
-      await categoryModel.createCategory(req.body);
-      res.status(201).json({ message: "Thêm danh mục thành công" });
+      await categoryModel.createCategory({ ...req.body, MaDanhMuc: rawMaDM });
+      res.status(201).json({ message: "Thêm danh mục thành công", MaDanhMuc: rawMaDM });
     } catch (error) {
       // SỬA LỖI: Cập nhật mã lỗi trùng Khóa chính (Unique/Primary Key violation) của Postgres là '23505'
       if (error.code === "23505") {

@@ -700,10 +700,32 @@ export async function initProductManager() {
     }
   };
 
+  const generateProductCode = () => {
+    const now = new Date();
+    const ymd =
+      String(now.getFullYear()).slice(-2) +
+      String(now.getMonth() + 1).padStart(2, "0") +
+      String(now.getDate()).padStart(2, "0");
+    const rand = Math.floor(0x1000 + Math.random() * 0xefff)
+      .toString(16)
+      .toUpperCase();
+    return `SP${ymd}${rand}`; // 12 ký tự <= VARCHAR(20)
+  };
+
+  const btnGenProductCode = document.getElementById("btnGenProductCode");
+  if (btnGenProductCode) {
+    btnGenProductCode.onclick = () => {
+      const maSpInput = document.getElementById("addMaSP");
+      if (maSpInput) maSpInput.value = generateProductCode();
+    };
+  }
+
   // Mở modal thêm sản phẩm
   if (btnAddProduct) {
     btnAddProduct.onclick = () => {
       if (addForm) addForm.reset();
+      const maSpInput = document.getElementById("addMaSP");
+      if (maSpInput) maSpInput.value = generateProductCode();
       revokeSlotUrls(addSlots);
       addSlots = createEmptySlotState();
       renderAngleSlots("add");

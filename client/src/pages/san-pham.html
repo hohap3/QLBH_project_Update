@@ -331,13 +331,24 @@
               <label class="form-label small text-muted fw-bold"
                 >Mã sản phẩm <span class="text-danger">*</span></label
               >
-              <input
-                type="text"
-                class="form-control"
-                id="addMaSP"
-                name="MaSP"
-                placeholder="Ví dụ: SP001"
-              />
+              <div class="input-group">
+                <input
+                  type="text"
+                  class="form-control"
+                  id="addMaSP"
+                  name="MaSP"
+                  maxlength="20"
+                  placeholder="Tự sinh (VD: SP261212A4F9)"
+                />
+                <button
+                  type="button"
+                  class="btn btn-outline-primary"
+                  id="btnGenProductCode"
+                  title="Tạo mã sản phẩm ngẫu nhiên mới"
+                >
+                  <i class="fa-solid fa-rotate"></i>
+                </button>
+              </div>
             </div>
 
             <div class="col-md-8">
