@@ -1,4 +1,5 @@
 // src/controllers/supplierController.js
+const crypto = require("crypto");
 const Supplier = require("../models/supplierModel");
 
 const supplierController = {
@@ -47,8 +48,19 @@ const supplierController = {
   // Thêm mới nhà cung cấp
   createSupplier: async (req, res) => {
     try {
-      await Supplier.create(req.body);
-      res.status(201).json({ message: "Thêm nhà cung cấp thành công" });
+      let rawMaNCC = String(req.body.MaNCC || "").trim();
+      if (!rawMaNCC) {
+        const ymd = new Date().toISOString().slice(2, 10).replace(/-/g, "");
+        rawMaNCC = `NCC${ymd}${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+      }
+      if (rawMaNCC.length > 20) {
+        return res.status(400).json({ message: "Mã nhà cung cấp tối đa 20 ký tự!" });
+      }
+      if (!req.body.TenNCC || !String(req.body.TenNCC).trim()) {
+        return res.status(400).json({ message: "Tên nhà cung cấp không được để trống!" });
+      }
+      await Supplier.create({ ...req.body, MaNCC: rawMaNCC });
+      res.status(201).json({ message: "Thêm nhà cung cấp thành công", MaNCC: rawMaNCC });
     } catch (err) {
       // 🟢 FIX CHÍNH POSTGRES: Mã 23505 đại diện cho Duplicate / Vi phạm UNIQUE hoặc PRIMARY KEY
       if (err.code === "23505") {

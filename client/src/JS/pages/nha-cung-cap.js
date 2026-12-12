@@ -3,30 +3,53 @@ import Swal from "sweetalert2";
 import { Modal } from "bootstrap";
 import { BASE_URL } from "/src/JS/common/header";
 import { renderAdminPagination } from "/src/JS/common/pagination";
+import { exportToExcelCsv } from "/src/JS/common/exportCsv";
 
 let supplierModal;
 
+function escapeHtml(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function generateSupplierCode() {
+  const now = new Date();
+  const ymd =
+    String(now.getFullYear()).slice(-2) +
+    String(now.getMonth() + 1).padStart(2, "0") +
+    String(now.getDate()).padStart(2, "0");
+  const rand = Math.floor(0x1000 + Math.random() * 0xefff)
+    .toString(16)
+    .toUpperCase();
+  return `NCC${ymd}${rand}`; // 13 ký tự <= VARCHAR(20)
+}
+
 export async function initSupplierManager() {
-  // --- DOM Elements ---
   const tableBody = document.getElementById("supplierTableBody");
   const supplierForm = document.getElementById("supplierForm");
   const modalEl = document.getElementById("supplierModal");
   const modalTitle = document.getElementById("modalTitle");
   const btnAddSupplier = document.getElementById("btnAddSupplier");
+  const btnExportCsv = document.getElementById("btnExportSuppliersCsv");
+  const btnGenCode = document.getElementById("btnGenSupplierCode");
   const searchInput = document.getElementById("searchSupplier");
   const filterStatus = document.getElementById("filterStatus");
   const totalCount = document.getElementById("totalSuppliers");
+  const activeCountEl = document.getElementById("kpiActiveSuppliers");
+  const inactiveCountEl = document.getElementById("kpiInactiveSuppliers");
   const paginationContainer = document.getElementById("supplierPaginationContainer");
 
   let allSuppliers = [];
   let filteredSuppliers = [];
   let currentPage = 1;
   const LIMIT = 8;
+  const avatarColors = ["#2563eb", "#059669", "#0ea5e9", "#7c3aed", "#ea580c", "#334155"];
 
-  // Khởi tạo Bootstrap Modal
   if (modalEl) supplierModal = new Modal(modalEl);
-
-  // --- Helper Functions ---
 
   const renderPaginatedSuppliers = () => {
     const totalItems = filteredSuppliers.length;
@@ -50,20 +73,27 @@ export async function initSupplierManager() {
     });
   };
 
-  // 1. Tải danh sách nhà cung cấp
   const loadSuppliers = async () => {
     try {
       const res = await axios.get(`${BASE_URL}/suppliers`);
       allSuppliers = Array.isArray(res.data) ? res.data : [];
-      if (totalCount) totalCount.innerText = allSuppliers.length;
+
+      const activeTotal = allSuppliers.filter((s) => Boolean(s.trangthai)).length;
+      const inactiveTotal = allSuppliers.length - activeTotal;
+
+      if (totalCount) totalCount.innerText = allSuppliers.length.toLocaleString("vi-VN");
+      if (activeCountEl) activeCountEl.innerText = activeTotal.toLocaleString("vi-VN");
+      if (inactiveCountEl) inactiveCountEl.innerText = inactiveTotal.toLocaleString("vi-VN");
+
       handleFilter(false);
     } catch (err) {
       console.error("Lỗi tải nhà cung cấp:", err);
-      Swal.fire("Lỗi", "Không thể kết nối đến máy chủ", "error");
+      if (tableBody) {
+        tableBody.innerHTML = `<tr><td colspan="6" class="text-center text-danger py-4">Không thể kết nối đến máy chủ</td></tr>`;
+      }
     }
   };
 
-  // 2. Render Table
   const renderTable = (data) => {
     if (!data || data.length === 0) {
       tableBody.innerHTML = `<tr><td colspan="6" class="text-center py-5 text-muted">Không tìm thấy nhà cung cấp nào phù hợp</td></tr>`;
@@ -71,61 +101,89 @@ export async function initSupplierManager() {
     }
 
     tableBody.innerHTML = data
-      .map(
-        (ncc) => `
-            <tr>
-                <td class="ps-4"><strong>${ncc.mancc}</strong></td>
-                <td><span class="fw-bold text-primary">${ncc.tenncc}</span></td>
-                <td>
-                    <div class="small"><i class="fa-solid fa-phone me-1"></i> ${ncc.sdt || "N/A"}</div>
-                    <div class="small text-muted"><i class="fa-solid fa-envelope me-1"></i> ${ncc.email || "N/A"}</div>
-                </td>
-                <td><small class="text-muted">${ncc.diachi || "<i>Chưa cập nhật</i>"}</small></td>
-                <td>
-                ${
-                  ncc.trangthai
-                    ? `<span class="badge rounded-pill bg-success-subtle text-success border border-success px-3 py-2" style="font-size:14px" >
-                            <i class="fa-solid fa-circle-check me-1"></i> Đang hoạt động
-                    </span>`
-                    : `<span class="badge rounded-pill bg-danger-subtle text-danger border border-danger px-3 py-2" style="font-size:14px" >
-                        <i class="fa-solid fa-circle-xmark me-1"></i> Ngừng hợp tác
-                    </span>`
-                }
+      .map((ncc, idx) => {
+        const safeId = escapeHtml(ncc.mancc);
+        const safeName = escapeHtml(ncc.tenncc || "Chưa đặt tên");
+        const safeSdt = escapeHtml(ncc.sdt || "Chưa cập nhật");
+        const safeEmail = escapeHtml(ncc.email || "Chưa cập nhật");
+        const safeAddr = ncc.diachi ? escapeHtml(ncc.diachi) : "<i>Chưa cập nhật</i>";
+        const initial = escapeHtml((String(ncc.tenncc || "N").trim()[0] || "N").toUpperCase());
+        const bg = avatarColors[idx % avatarColors.length];
+        const isActive = Boolean(ncc.trangthai);
+
+        return `
+          <tr style="${!isActive ? "opacity: 0.72; background-color: #f8fafc;" : ""}">
+            <td class="ps-4">
+              <div class="d-flex align-items-center gap-2">
+                <div class="rounded-circle text-white fw-bold d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px; background-color: ${bg}; font-size: 14px;">
+                  ${initial}
+                </div>
+                <div class="fw-bold text-dark">${safeName}</div>
+              </div>
             </td>
-                <td class="text-end pe-4">
-                    <div class="d-flex justify-content-end align-items-center" style="white-space: nowrap;">
-                        <button class="btn btn-sm btn-outline-primary me-2 btn-edit" data-id="${ncc.mancc}">
-                            <i class="fa-regular fa-pen-to-square"></i> Sửa
-                        </button>
-                        <button class="btn btn-sm btn-outline-danger btn-delete" data-id="${ncc.mancc}">
-                            <i class="fa-regular fa-trash-can"></i> Xóa
-                        </button>
-                    </div>
-                </td>
-            </tr>
-        `,
-      )
+            <td>
+              <div class="d-inline-flex align-items-center gap-1">
+                <span class="badge bg-light text-dark border px-2 py-1 fw-semibold">${safeId}</span>
+                <button type="button" class="btn btn-sm btn-link text-muted p-1 btn-copy-ncc" data-copy="${safeId}" title="Sao chép mã NCC">
+                  <i class="fa-regular fa-copy"></i>
+                </button>
+              </div>
+            </td>
+            <td>
+              <div class="small"><i class="fa-solid fa-phone me-1 text-muted"></i>${safeSdt}</div>
+              <div class="small text-muted"><i class="fa-solid fa-envelope me-1"></i>${safeEmail}</div>
+            </td>
+            <td><small class="text-muted">${safeAddr}</small></td>
+            <td>
+              ${
+                isActive
+                  ? `<span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-2 py-1">
+                      <i class="fa-solid fa-circle-check me-1"></i>Đang hoạt động
+                    </span>`
+                  : `<span class="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">
+                      <i class="fa-solid fa-circle-xmark me-1"></i>Ngừng hợp tác
+                    </span>`
+              }
+            </td>
+            <td class="text-end pe-4">
+              <div class="d-inline-flex justify-content-end gap-1 flex-nowrap">
+                <button type="button" class="btn btn-sm btn-outline-primary btn-edit text-nowrap" data-id="${safeId}" title="Chỉnh sửa">
+                  <i class="fa-regular fa-pen-to-square me-1"></i>Sửa
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-danger btn-delete text-nowrap" data-id="${safeId}" title="Xóa nhà cung cấp">
+                  <i class="fa-regular fa-trash-can"></i>
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      })
       .join("");
   };
 
-  // 3. Reset Form
   const resetForm = () => {
     supplierForm.reset();
     const maInput = document.getElementById("maNCC");
     const tenInput = document.getElementById("tenNCC");
-
-    // Reset trạng thái lỗi
     [maInput, tenInput].forEach((el) => el.classList.remove("is-invalid"));
 
     maInput.readOnly = false;
     maInput.classList.remove("bg-light");
-    document.getElementById("trangThai").checked = true; // Mặc định hoạt động
+    maInput.value = generateSupplierCode();
+    if (btnGenCode) btnGenCode.classList.remove("d-none");
+    document.getElementById("trangThai").checked = true;
     modalTitle.innerText = "Thêm Nhà Cung Cấp Mới";
   };
 
-  // --- Event Handlers ---
+  if (btnGenCode) {
+    btnGenCode.onclick = () => {
+      const maInput = document.getElementById("maNCC");
+      if (maInput && !maInput.readOnly) {
+        maInput.value = generateSupplierCode();
+      }
+    };
+  }
 
-  // Mở Modal thêm mới
   if (btnAddSupplier) {
     btnAddSupplier.onclick = () => {
       resetForm();
@@ -133,31 +191,41 @@ export async function initSupplierManager() {
     };
   }
 
-  // Tìm kiếm & Lọc trạng thái
+  if (btnExportCsv) {
+    btnExportCsv.onclick = () => {
+      if (!filteredSuppliers.length) {
+        Swal.fire("Thông báo", "Chưa có dữ liệu nhà cung cấp để xuất.", "info");
+        return;
+      }
+      exportToExcelCsv({
+        filename: "HPSTORE_NhaCungCap",
+        headers: ["Mã NCC", "Tên nhà cung cấp", "Số điện thoại", "Email", "Địa chỉ", "Trạng thái"],
+        rows: filteredSuppliers.map((n) => [
+          n.mancc || "",
+          n.tenncc || "",
+          n.sdt || "",
+          n.email || "",
+          n.diachi || "",
+          n.trangthai ? "Đang hoạt động" : "Ngừng hợp tác",
+        ]),
+      });
+    };
+  }
+
   const handleFilter = (resetPage = true) => {
     const searchVal = (searchInput?.value || "").toLowerCase().trim();
-    const statusVal = filterStatus?.value || ""; // "" hoặc "1" hoặc "0"
+    const statusVal = filterStatus?.value || "";
 
     filteredSuppliers = allSuppliers.filter((ncc) => {
-      const haystack = [
-        ncc.mancc,
-        ncc.tenncc,
-        ncc.sdt,
-        ncc.email,
-        ncc.diachi,
-      ]
+      const haystack = [ncc.mancc, ncc.tenncc, ncc.sdt, ncc.email, ncc.diachi]
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
 
       const searchMatch = !searchVal || haystack.includes(searchVal);
-
       let statusMatch = true;
-      if (statusVal === "1") {
-        statusMatch = Boolean(ncc.trangthai);
-      } else if (statusVal === "0") {
-        statusMatch = !ncc.trangthai;
-      }
+      if (statusVal === "1") statusMatch = Boolean(ncc.trangthai);
+      else if (statusVal === "0") statusMatch = !ncc.trangthai;
 
       return searchMatch && statusMatch;
     });
@@ -169,7 +237,6 @@ export async function initSupplierManager() {
   if (searchInput) searchInput.oninput = () => handleFilter(true);
   if (filterStatus) filterStatus.onchange = () => handleFilter(true);
 
-  // Xử lý Submit Form
   supplierForm.onsubmit = async (e) => {
     e.preventDefault();
 
@@ -183,17 +250,15 @@ export async function initSupplierManager() {
     const isEdit = maInput.readOnly;
     let isValid = true;
 
-    // Validation
     [maInput, tenInput].forEach((el) => el.classList.remove("is-invalid"));
     if (!tenInput.value.trim()) {
       tenInput.classList.add("is-invalid");
       isValid = false;
     }
-    if (!isEdit && !maInput.value.trim()) {
+    if (!isEdit && (!maInput.value.trim() || maInput.value.trim().length > 20)) {
       maInput.classList.add("is-invalid");
       isValid = false;
     }
-
     if (!isValid) return;
 
     const data = {
@@ -202,12 +267,12 @@ export async function initSupplierManager() {
       SDT: sdt || null,
       Email: email || null,
       DiaChi: diaChi || null,
-      TrangThai: trangThai ? 1 : 0,
+      TrangThai: Boolean(trangThai),
     };
 
     try {
       if (isEdit) {
-        await axios.put(`${BASE_URL}/suppliers/update/${data.MaNCC}`, data);
+        await axios.put(`${BASE_URL}/suppliers/update/${encodeURIComponent(data.MaNCC)}`, data);
         Swal.fire("Thành công", "Đã cập nhật nhà cung cấp", "success");
       } else {
         await axios.post(`${BASE_URL}/suppliers/add`, data);
@@ -221,8 +286,21 @@ export async function initSupplierManager() {
     }
   };
 
-  // Xử lý click Table (Sửa/Xóa)
   tableBody.onclick = async (e) => {
+    const btnCopy = e.target.closest(".btn-copy-ncc");
+    if (btnCopy) {
+      const code = btnCopy.getAttribute("data-copy") || "";
+      try {
+        await navigator.clipboard.writeText(code);
+        const orig = btnCopy.innerHTML;
+        btnCopy.innerHTML = `<i class="fa-solid fa-check text-success"></i>`;
+        setTimeout(() => {
+          btnCopy.innerHTML = orig;
+        }, 1200);
+      } catch {}
+      return;
+    }
+
     const btnEdit = e.target.closest(".btn-edit");
     const btnDelete = e.target.closest(".btn-delete");
 
@@ -230,44 +308,47 @@ export async function initSupplierManager() {
       const id = btnDelete.getAttribute("data-id");
       const result = await Swal.fire({
         title: "Xác nhận xóa?",
-        text: "Dữ liệu này sẽ không thể khôi phục!",
+        text: `Xóa nhà cung cấp [${id}]? Dữ liệu này sẽ không thể khôi phục!`,
         icon: "warning",
         showCancelButton: true,
-        confirmButtonColor: "#d33",
+        confirmButtonColor: "#dc2626",
+        cancelButtonText: "Hủy",
         confirmButtonText: "Xác nhận xóa",
       });
 
       if (result.isConfirmed) {
         try {
-          await axios.delete(`${BASE_URL}/suppliers/delete/${id}`);
+          await axios.delete(`${BASE_URL}/suppliers/delete/${encodeURIComponent(id)}`);
           Swal.fire("Thành công", "Đã xóa nhà cung cấp", "success");
           loadSuppliers();
         } catch (err) {
           Swal.fire(
             "Lỗi",
-            err.response?.data?.message || "Không thể xóa",
+            err.response?.data?.message || "Không thể xóa nhà cung cấp này",
             "error",
           );
         }
       }
+      return;
     }
 
     if (btnEdit) {
       const id = btnEdit.getAttribute("data-id");
       try {
-        const res = await axios.get(`${BASE_URL}/suppliers/${id}`);
+        const res = await axios.get(`${BASE_URL}/suppliers/${encodeURIComponent(id)}`);
         const data = res.data;
 
         const maInput = document.getElementById("maNCC");
         maInput.value = data.mancc;
         maInput.readOnly = true;
         maInput.classList.add("bg-light");
+        if (btnGenCode) btnGenCode.classList.add("d-none");
 
-        document.getElementById("tenNCC").value = data.tenncc;
+        document.getElementById("tenNCC").value = data.tenncc || "";
         document.getElementById("sdt").value = data.sdt || "";
         document.getElementById("email").value = data.email || "";
         document.getElementById("diaChi").value = data.diachi || "";
-        document.getElementById("trangThai").checked = data.trangthai;
+        document.getElementById("trangThai").checked = Boolean(data.trangthai);
 
         modalTitle.innerText = "Cập Nhật Nhà Cung Cấp";
         supplierModal.show();
@@ -277,6 +358,5 @@ export async function initSupplierManager() {
     }
   };
 
-  // Khởi tạo ban đầu
   loadSuppliers();
 }

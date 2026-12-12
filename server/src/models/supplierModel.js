@@ -1,6 +1,5 @@
 // src/models/supplierModel.js
 const { poolPromise } = require("../config/database");
-const { getAllSuppliers } = require("../controllers/supplierController");
 
 const Supplier = {
   // Lấy tất cả nhà cung cấp (Sắp xếp theo ngày tạo giảm dần)
@@ -51,10 +50,10 @@ const Supplier = {
       const values = [
         data.MaNCC,
         data.TenNCC,
-        data.SDT,
-        data.Email,
-        data.DiaChi,
-        data.TrangThai !== undefined ? data.TrangThai : true, // Kiểu BOOLEAN trong Postgres
+        data.SDT || null,
+        data.Email || null,
+        data.DiaChi || null,
+        data.TrangThai !== undefined ? Boolean(data.TrangThai) : true, // Kiểu BOOLEAN trong Postgres
       ];
       return await pool.query(query, values);
     } catch (error) {
