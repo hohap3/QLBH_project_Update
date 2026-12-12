@@ -73,6 +73,41 @@
   </form>
 </div>
 
+<div class="card shadow-sm border-0 p-4 mb-4" style="border-radius: 16px">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h4 class="fw-bold text-dark mb-1">Trạng thái kết nối hệ thống</h4>
+      <p class="text-muted small mb-0">Thông tin chỉ xem — cấu hình bảo mật được quản lý an toàn qua biến môi trường trên máy chủ.</p>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold" id="btnRefreshSysStatus">
+      <i class="fa-solid fa-rotate-right me-1"></i>Kiểm tra lại
+    </button>
+  </div>
+  <div class="row g-3">
+    <div class="col-md-4">
+      <div class="p-3 rounded-3 border bg-light h-100">
+        <div class="small text-muted fw-semibold mb-1"><i class="fa-solid fa-robot text-primary me-1"></i>Trợ lý AI (Gemini)</div>
+        <div class="fw-bold text-dark" id="sysStatusAi">Đang kiểm tra...</div>
+        <div class="text-muted mt-1" style="font-size: 11.5px;" id="sysStatusAiSub">Hỗ trợ dự phòng nội bộ 24/7</div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="p-3 rounded-3 border bg-light h-100">
+        <div class="small text-muted fw-semibold mb-1"><i class="fa-solid fa-qrcode text-success me-1"></i>Thanh toán VietQR / SePay</div>
+        <div class="fw-bold text-dark" id="sysStatusPayment">Đang kiểm tra...</div>
+        <div class="text-muted mt-1" style="font-size: 11.5px;" id="sysStatusPaymentSub">Đối soát giao dịch tự động</div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="p-3 rounded-3 border bg-light h-100">
+        <div class="small text-muted fw-semibold mb-1"><i class="fa-solid fa-shield-halved text-warning me-1"></i>Phiên đăng nhập hiện tại</div>
+        <div class="fw-bold text-dark" id="sysStatusSession">Đang tải...</div>
+        <div class="text-muted mt-1" style="font-size: 11.5px;" id="sysStatusSessionSub">JWT nội bộ · Thời hạn 8 giờ</div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="card shadow-sm border-0 p-4" style="border-radius: 16px">
   <h4 class="fw-bold text-dark mb-3">Hệ thống</h4>
   <div class="list-group list-group-flush">

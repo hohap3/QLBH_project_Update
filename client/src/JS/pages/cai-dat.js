@@ -79,6 +79,74 @@ export async function initCaiDat() {
 
   await loadUserData();
 
+  // --- LOAD READ-ONLY SYSTEM STATUS (AI / VIETQR / SESSION) ---
+  const loadSystemStatus = async () => {
+    const aiEl = document.getElementById("sysStatusAi");
+    const aiSub = document.getElementById("sysStatusAiSub");
+    const payEl = document.getElementById("sysStatusPayment");
+    const paySub = document.getElementById("sysStatusPaymentSub");
+    const sessEl = document.getElementById("sysStatusSession");
+    const sessSub = document.getElementById("sysStatusSessionSub");
+
+    // 1. Phiên làm việc hiện tại
+    const roleUpper = String(userStorage.role || userStorage.mavaitro || "STAFF").toUpperCase();
+    const roleLabel =
+      roleUpper === "ADMIN"
+        ? "Quản trị viên (ADMIN)"
+        : roleUpper === "MANAGER"
+          ? "Quản lý chi nhánh"
+          : "Nhân viên vận hành";
+    if (sessEl) sessEl.innerHTML = `<span class="text-primary">${roleLabel}</span>`;
+    if (sessSub) {
+      const loginTime = userStorage.loginAt
+        ? new Date(userStorage.loginAt).toLocaleString("vi-VN")
+        : "Đang hoạt động";
+      sessSub.innerText = `JWT nội bộ 8 giờ · Đăng nhập: ${loginTime}`;
+    }
+
+    // 2. Trạng thái Gemini AI & VietQR/SePay (chỉ đọc, không chặn giao diện nếu lỗi)
+    const [aiRes, payRes] = await Promise.allSettled([
+      axios.get(`${BASE_URL}/ai/status`, { timeout: 6000 }),
+      axios.get(`${BASE_URL}/payment/bank-config`, { timeout: 6000 }),
+    ]);
+
+    if (aiEl) {
+      if (aiRes.status === "fulfilled" && aiRes.value.data?.success) {
+        const d = aiRes.value.data;
+        aiEl.innerHTML = d.geminiConfigured
+          ? `<span class="text-success"><i class="fa-solid fa-circle-check me-1"></i>Đã kết nối Gemini</span>`
+          : `<span class="text-warning"><i class="fa-solid fa-bolt me-1"></i>Chế độ nội bộ</span>`;
+        if (aiSub) {
+          aiSub.innerText = `Model ưu tiên: ${d.preferredModel || "gemini-3.5-flash-lite"} · Có dự phòng 24/7`;
+        }
+      } else {
+        aiEl.innerHTML = `<span class="text-secondary">Không thể kiểm tra</span>`;
+      }
+    }
+
+    if (payEl) {
+      if (payRes.status === "fulfilled" && payRes.value.data?.success) {
+        const p = payRes.value.data.data || {};
+        payEl.innerHTML = p.sepayConfigured
+          ? `<span class="text-success"><i class="fa-solid fa-circle-check me-1"></i>Tự động (SePay Webhook)</span>`
+          : `<span class="text-primary"><i class="fa-solid fa-qrcode me-1"></i>VietQR sẵn sàng</span>`;
+        if (paySub) {
+          paySub.innerText = p.accountName
+            ? `Ngân hàng: ${String(p.bankId || "").toUpperCase()} · ${p.accountName}`
+            : "Cấu hình qua biến môi trường Render";
+        }
+      } else {
+        payEl.innerHTML = `<span class="text-secondary">Không thể kiểm tra</span>`;
+      }
+    }
+  };
+
+  loadSystemStatus();
+  const btnRefreshSysStatus = document.getElementById("btnRefreshSysStatus");
+  if (btnRefreshSysStatus) {
+    btnRefreshSysStatus.onclick = () => loadSystemStatus();
+  }
+
   // --- HANDLE SUBMIT FORM ---
   if (profileForm) {
     profileForm.onsubmit = async (e) => {
@@ -228,7 +296,7 @@ export async function initCaiDat() {
         text: "Phiên làm việc của bạn sẽ kết thúc.",
         icon: "warning",
         showCancelButton: true,
-        confirmButtonColor: "#6138ff",
+        confirmButtonColor: "#2563eb",
         cancelButtonColor: "#6c757d",
         confirmButtonText: "Đăng xuất",
         cancelButtonText: "Hủy",
@@ -236,9 +304,11 @@ export async function initCaiDat() {
 
       if (result.isConfirmed) {
         localStorage.removeItem("hpstore_user");
+        localStorage.removeItem("user");
+        localStorage.removeItem("token");
         localStorage.removeItem("current_admin_page");
         localStorage.removeItem("current_employee_page");
-        window.location.href = "/src/pages/login.html";
+        window.location.replace("/src/pages/login.html");
       }
     };
   }
