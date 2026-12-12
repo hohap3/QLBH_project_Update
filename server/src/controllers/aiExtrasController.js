@@ -361,7 +361,7 @@ Cấu trúc: 1 câu giới thiệu hấp dẫn, sau đó 4 gạch đầu dòng (
           : `EXTRACT(YEAR FROM dh.ngaydat) = $1`;
       const dateParams = month > 0 ? [year, month] : [year];
 
-      const [kpiRes, branchRes, topProdRes, smartAlerts, rmaPendingRes] =
+      const [kpiRes, branchRes, topProdRes, smartAlerts, rmaPendingRes, monthlyTrendRes] =
         await Promise.all([
           pool.query(
             `SELECT
@@ -404,6 +404,18 @@ Cấu trúc: 1 câu giới thiệu hấp dẫn, sau đó 4 gạch đầu dòng (
               `SELECT COUNT(*)::int AS cnt FROM yeucau_doitra WHERE trangthai = 'CHO_XU_LY'`,
             )
             .catch(() => ({ rows: [{ cnt: 0 }] })),
+          pool
+            .query(
+              `SELECT
+                 TO_CHAR(DATE_TRUNC('month', dh.ngaydat), 'YYYY-MM') AS ym,
+                 COALESCE(SUM(dh.tongtien), 0)::numeric AS rev
+               FROM donhang dh
+               WHERE dh.trangthai IN ('Thành công', 'Đã giao')
+               GROUP BY DATE_TRUNC('month', dh.ngaydat)
+               ORDER BY DATE_TRUNC('month', dh.ngaydat) DESC
+               LIMIT 4`,
+            )
+            .catch(() => ({ rows: [] })),
         ]);
 
       const k = kpiRes.rows?.[0] || {};
@@ -431,6 +443,61 @@ Cấu trúc: 1 câu giới thiệu hấp dẫn, sau đó 4 gạch đầu dòng (
         (i) => i.severity === "CRITICAL",
       );
       const pendingRmaCount = Number(rmaPendingRes.rows?.[0]?.cnt || 0);
+
+      // 1. Tính Điểm sức khỏe cửa hàng (Store Health Score: 0-100) theo 4 trụ cột thật
+      const revenueScore =
+        revenue >= 200_000_000 ? 30 : revenue >= 50_000_000 ? 25 : revenue > 0 ? 18 : 8;
+      const fulfillmentScore =
+        totalOrders === 0
+          ? 20
+          : Math.max(4, Math.min(25, Math.round(25 * (1 - cancelRate / 45))));
+      const inventoryScore = Math.max(5, 25 - criticalItems.length * 4);
+      const afterSalesScore = Math.max(5, 20 - pendingRmaCount * 3);
+      const totalHealthScore =
+        revenueScore + fulfillmentScore + inventoryScore + afterSalesScore;
+      const healthGrade =
+        totalHealthScore >= 85
+          ? "Xuất sắc"
+          : totalHealthScore >= 70
+            ? "Tốt"
+            : totalHealthScore >= 55
+              ? "Cần chú ý"
+              : "Cảnh báo";
+
+      const healthScore = {
+        total: totalHealthScore,
+        grade: healthGrade,
+        pillars: [
+          { label: "Doanh thu", score: revenueScore, max: 30 },
+          { label: "Hoàn tất đơn", score: fulfillmentScore, max: 25 },
+          { label: "An toàn kho", score: inventoryScore, max: 25 },
+          { label: "Hậu mãi RMA", score: afterSalesScore, max: 20 },
+        ],
+      };
+
+      // 2. Dự báo doanh thu tháng kế tiếp (Weighted Moving Trend từ các tháng gần nhất)
+      const trendRows = (monthlyTrendRes.rows || [])
+        .map((r) => Number(r.rev || 0))
+        .filter((v) => v > 0);
+      let nextMonthRevenue = 0;
+      let growthPct = 0;
+      if (trendRows.length >= 2) {
+        const latest = trendRows[0];
+        const prev = trendRows[1];
+        const avgAll = trendRows.reduce((s, v) => s + v, 0) / trendRows.length;
+        const rawGrowth = prev > 0 ? (latest - prev) / prev : 0.05;
+        const dampedGrowth = Math.max(-0.25, Math.min(0.25, rawGrowth * 0.5));
+        nextMonthRevenue = Math.round((latest * 0.65 + avgAll * 0.35) * (1 + dampedGrowth));
+        growthPct = Math.round(dampedGrowth * 1000) / 10;
+      } else if (trendRows.length === 1) {
+        nextMonthRevenue = Math.round(trendRows[0] * 1.06);
+        growthPct = 6;
+      }
+      const forecast = {
+        nextMonthRevenue,
+        growthPct,
+        basedOnMonths: trendRows.length,
+      };
 
       const metrics = {
         periodLabel,
@@ -484,6 +551,8 @@ Hãy trả về JSON thuần (KHÔNG bọc markdown) có dạng:
                   criticalStockCount: criticalItems.length,
                   pendingRmaCount,
                 },
+                healthScore,
+                forecast,
                 source: `gemini:${gem.model}`,
               },
             });
@@ -506,6 +575,8 @@ Hãy trả về JSON thuần (KHÔNG bọc markdown) có dạng:
             criticalStockCount: criticalItems.length,
             pendingRmaCount,
           },
+          healthScore,
+          forecast,
           source: local.source,
         },
       });

@@ -1288,11 +1288,15 @@ async function exportDashboardExcel() {
   }
 }
 
-// 🟢 AI CỐ VẤN KINH DOANH TRÊN DASHBOARD (PHÂN TÍCH DOANH THU, CHI NHÁNH, TỒN KHO, ĐỔI TRẢ)
+// 🟢 AI CỐ VẤN KINH DOANH TRÊN DASHBOARD (HEALTH SCORE + DỰ BÁO DOANH THU + KHUYẾN NGHỊ)
+let latestAiInsightsPlainText = "";
+
 async function runAiBusinessInsights() {
   const btn = document.getElementById("btnAiBusinessInsights");
   const card = document.getElementById("aiBusinessInsightsCard");
   const titleEl = document.getElementById("aiBusinessInsightsTitle");
+  const sourceEl = document.getElementById("aiBusinessInsightsSource");
+  const copyBtn = document.getElementById("btnCopyAiInsights");
   const bodyEl = document.getElementById("aiBusinessInsightsBody");
   if (!card || !bodyEl) return;
 
@@ -1304,7 +1308,9 @@ async function runAiBusinessInsights() {
   }
 
   card.classList.remove("d-none");
-  bodyEl.innerHTML = `<div class="text-muted py-2"><span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang tổng hợp doanh thu, hiệu suất 3 chi nhánh, tồn kho và đơn hàng...</div>`;
+  if (copyBtn) copyBtn.classList.add("d-none");
+  if (sourceEl) sourceEl.classList.add("d-none");
+  bodyEl.innerHTML = `<div class="text-muted py-2"><span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang tổng hợp doanh thu, hiệu suất 3 chi nhánh, tồn kho và dự báo xu hướng...</div>`;
 
   const esc = (v) =>
     String(v ?? "")
@@ -1321,21 +1327,124 @@ async function runAiBusinessInsights() {
       throw new Error(res.data?.message || "Không nhận được dữ liệu phân tích.");
     }
     const d = res.data.data;
+    const hs = d.healthScore || { total: 0, grade: "Đang tính", pillars: [] };
+    const fc = d.forecast || { nextMonthRevenue: 0, growthPct: 0, basedOnMonths: 0 };
+
     if (titleEl) {
       titleEl.innerText = `AI Cố vấn kinh doanh · ${d.periodLabel || ""}`;
     }
+    if (sourceEl) {
+      const isGemini = String(d.source || "").startsWith("gemini");
+      sourceEl.innerHTML = isGemini ? "✨ Powered by Gemini AI" : "⚡ Smart Analytics Engine";
+      sourceEl.classList.remove("d-none");
+    }
+
+    const scoreColor =
+      hs.total >= 85 ? "#059669" : hs.total >= 70 ? "#2563eb" : hs.total >= 55 ? "#d97706" : "#dc2626";
+    const pillarsHtml = (hs.pillars || [])
+      .map((p) => {
+        const pct = p.max > 0 ? Math.round((p.score / p.max) * 100) : 0;
+        const barColor = pct >= 80 ? "bg-success" : pct >= 55 ? "bg-primary" : "bg-warning";
+        return `
+          <div class="mb-2">
+            <div class="d-flex justify-content-between" style="font-size: 11.5px;">
+              <span class="text-muted fw-medium">${esc(p.label)}</span>
+              <span class="fw-bold text-dark">${p.score}/${p.max}</span>
+            </div>
+            <div class="progress" style="height: 6px; background: #e2e8f0;">
+              <div class="progress-bar ${barColor}" style="width: ${pct}%;"></div>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    const forecastSign = fc.growthPct >= 0 ? "+" : "";
+    const forecastBadgeClass =
+      fc.growthPct >= 0
+        ? "bg-success-subtle text-success border-success-subtle"
+        : "bg-danger-subtle text-danger border-danger-subtle";
+    const forecastText =
+      fc.nextMonthRevenue > 0
+        ? `${Number(fc.nextMonthRevenue).toLocaleString("vi-VN")}đ`
+        : "Chưa đủ dữ liệu";
+
     const recsHtml = (d.recommendations || [])
       .map(
         (rec) =>
-          `<li class="mb-1"><i class="fa-solid fa-circle-check text-primary me-2"></i>${esc(rec)}</li>`,
+          `<li class="mb-2 d-flex align-items-start gap-2"><i class="fa-solid fa-circle-check text-primary mt-1"></i><span>${esc(rec)}</span></li>`,
       )
       .join("");
 
     bodyEl.innerHTML = `
-      <p class="fw-semibold text-dark mb-2" style="line-height: 1.55;">${esc(d.overview || "")}</p>
-      <div class="fw-bold text-primary mb-1" style="font-size: 0.85rem;">Đề xuất hành động ưu tiên:</div>
-      <ul class="list-unstyled mb-0 ps-1" style="line-height: 1.55;">${recsHtml}</ul>
+      <div class="row g-3 mb-3">
+        <!-- Cột 1: Điểm sức khỏe cửa hàng -->
+        <div class="col-md-5 col-lg-4">
+          <div class="bg-white rounded-3 border p-3 h-100">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <span class="text-muted fw-semibold text-uppercase" style="font-size: 11px;">Điểm sức khỏe cửa hàng</span>
+              <span class="badge rounded-pill px-2 py-1" style="background: ${scoreColor}1a; color: ${scoreColor}; font-size: 11px;">${esc(hs.grade)}</span>
+            </div>
+            <div class="d-flex align-items-baseline gap-1 mb-2">
+              <span class="fs-2 fw-bold lh-1" style="color: ${scoreColor};">${hs.total}</span>
+              <span class="text-muted small fw-semibold">/ 100 điểm</span>
+            </div>
+            ${pillarsHtml}
+          </div>
+        </div>
+
+        <!-- Cột 2: Nhận định + Dự báo doanh thu tháng tới + Đề xuất -->
+        <div class="col-md-7 col-lg-8 d-flex flex-column gap-3">
+          <div class="bg-white rounded-3 border p-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+              <div class="text-muted fw-semibold text-uppercase" style="font-size: 11px;">
+                <i class="fa-solid fa-arrow-trend-up text-primary me-1"></i>Dự báo doanh thu tháng kế tiếp (AI Forecast)
+              </div>
+              <div class="fs-4 fw-bold text-primary mt-1 lh-1">${forecastText}</div>
+              <div class="text-muted mt-1" style="font-size: 11.5px;">
+                Tính theo xu hướng ${fc.basedOnMonths || 0} tháng phát sinh doanh thu gần nhất
+              </div>
+            </div>
+            ${
+              fc.nextMonthRevenue > 0
+                ? `<span class="badge rounded-pill border px-3 py-2 ${forecastBadgeClass}" style="font-size: 12px;">
+                    Xu hướng dự kiến: ${forecastSign}${fc.growthPct}%
+                  </span>`
+                : ""
+            }
+          </div>
+
+          <div class="bg-white rounded-3 border p-3 flex-grow-1">
+            <p class="fw-semibold text-dark mb-2" style="line-height: 1.55;">${esc(d.overview || "")}</p>
+            <div class="fw-bold text-primary mb-2" style="font-size: 0.84rem;">Đề xuất hành động ưu tiên:</div>
+            <ul class="list-unstyled mb-0" style="line-height: 1.55;">${recsHtml}</ul>
+          </div>
+        </div>
+      </div>
     `;
+
+    latestAiInsightsPlainText = [
+      `BÁO CÁO AI CỐ VẤN KINH DOANH HP STORE (${d.periodLabel || ""})`,
+      `- Điểm sức khỏe cửa hàng: ${hs.total}/100 (${hs.grade})`,
+      `- Dự báo doanh thu tháng kế tiếp: ${forecastText} (${forecastSign}${fc.growthPct}%)`,
+      `- Nhận định: ${d.overview || ""}`,
+      `- Đề xuất hành động:`,
+      ...(d.recommendations || []).map((r, i) => `  ${i + 1}. ${r}`),
+    ].join("\n");
+
+    if (copyBtn) {
+      copyBtn.classList.remove("d-none");
+      copyBtn.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(latestAiInsightsPlainText);
+          const orig = copyBtn.innerHTML;
+          copyBtn.innerHTML = `<i class="fa-solid fa-check text-success me-1"></i>Đã chép`;
+          setTimeout(() => {
+            copyBtn.innerHTML = orig;
+          }, 1500);
+        } catch {}
+      };
+    }
   } catch (err) {
     bodyEl.innerHTML = `<div class="text-danger"><i class="fa-solid fa-triangle-exclamation me-1"></i>${esc(err.response?.data?.message || err.message || "Không thể phân tích lúc này.")}</div>`;
   } finally {
