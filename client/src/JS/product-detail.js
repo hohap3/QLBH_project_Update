@@ -335,7 +335,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
       }
 
-      if (totalStock <= 0) {
+      const btnStickyCart = document.getElementById("btnStickyCart");
+      const btnStickyBuy = document.getElementById("btnStickyBuy");
+
+      if (totalStock <= 0 || selectedQty <= 0) {
         if (btnAddToCart) {
           btnAddToCart.disabled = true;
           btnAddToCart.classList.add("disabled");
@@ -343,14 +346,15 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (btnBuyNow) {
           btnBuyNow.disabled = true;
           btnBuyNow.classList.add("disabled");
-          btnBuyNow.innerHTML = `<span class="fw-bold fs-6">HẾT HÀNG</span>`;
+          btnBuyNow.innerHTML =
+            totalStock <= 0
+              ? `<span class="fw-bold fs-6">HẾT HÀNG</span>`
+              : `<span class="fw-bold fs-6">TẠM HẾT TẠI ${selectedName.toUpperCase()}</span><small class="d-none d-sm-inline" style="font-size: 11px; font-weight: normal; text-transform: none;">(Chọn chi nhánh khác còn hàng bên trên)</small>`;
         }
         if (quantityInput) {
           quantityInput.value = 0;
           quantityInput.disabled = true;
         }
-        const btnStickyCart = document.getElementById("btnStickyCart");
-        const btnStickyBuy = document.getElementById("btnStickyBuy");
         if (btnStickyCart) {
           btnStickyCart.disabled = true;
           btnStickyCart.classList.add("disabled");
@@ -358,8 +362,34 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (btnStickyBuy) {
           btnStickyBuy.disabled = true;
           btnStickyBuy.classList.add("disabled");
-          btnStickyBuy.innerText = "HẾT HÀNG";
+          btnStickyBuy.innerText = totalStock <= 0 ? "HẾT HÀNG" : "TẠM HẾT TẠI KHO NÀY";
         }
+        setupQuantityEvents(0);
+      } else {
+        if (btnAddToCart) {
+          btnAddToCart.disabled = false;
+          btnAddToCart.classList.remove("disabled");
+        }
+        if (btnBuyNow) {
+          btnBuyNow.disabled = false;
+          btnBuyNow.classList.remove("disabled");
+          btnBuyNow.innerHTML = `<span class="fw-bold fs-6">MUA NGAY</span><small class="d-none d-sm-inline" style="font-size: 11px; font-weight: normal; text-transform: none;">(Giao tận nơi hoặc nhận tại cửa hàng)</small>`;
+        }
+        if (quantityInput) {
+          quantityInput.disabled = false;
+          const curVal = parseInt(quantityInput.value, 10) || 1;
+          quantityInput.value = Math.min(Math.max(1, curVal), selectedQty);
+        }
+        if (btnStickyCart) {
+          btnStickyCart.disabled = false;
+          btnStickyCart.classList.remove("disabled");
+        }
+        if (btnStickyBuy) {
+          btnStickyBuy.disabled = false;
+          btnStickyBuy.classList.remove("disabled");
+          btnStickyBuy.innerText = "MUA NGAY";
+        }
+        setupQuantityEvents(selectedQty);
       }
 
       const branchStockList = document.getElementById("branchStockList");
@@ -454,8 +484,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     // Nội dung bài viết đánh giá chi tiết
     renderFullArticle(sp);
 
-    // Cài đặt nút tăng giảm số lượng
-    setupQuantityEvents(sp.soluongton);
+    // Đã cài đặt nút tăng giảm số lượng theo tồn kho chi nhánh bên trong updateBranchAwareStockUI()
 
     // Tải sản phẩm liên quan
     await loadRelatedProducts(sp.madanhmuc, sp.masp);
@@ -634,41 +663,83 @@ function setupActionButtons() {
   const btnAddToCart = document.getElementById("btn-add-to-cart");
   const btnBuyNow = document.getElementById("btn-buy-now");
 
-  if (btnAddToCart && !btnAddToCart.disabled) {
+  if (btnAddToCart) {
     btnAddToCart.addEventListener("click", () => {
-      if (!currentProductData) return;
+      if (!currentProductData || btnAddToCart.disabled) return;
       const quantityInput = document.getElementById("quantity-input");
-      const selectedQty = parseInt(quantityInput.value) || 1;
+      const selectedQty = parseInt(quantityInput?.value, 10) || 1;
       executeAddProductToCart(currentProductData, selectedQty);
     });
   }
 
-  if (btnBuyNow && !btnBuyNow.disabled) {
+  if (btnBuyNow) {
     btnBuyNow.addEventListener("click", () => {
-      if (!currentProductData) return;
+      if (!currentProductData || btnBuyNow.disabled) return;
       const quantityInput = document.getElementById("quantity-input");
-      const selectedQty = parseInt(quantityInput.value) || 1;
+      const selectedQty = parseInt(quantityInput?.value, 10) || 1;
       const success = executeAddProductToCart(currentProductData, selectedQty);
-      if (success !== false) {
-        // Chuyển thẳng tới trang thanh toán
+      if (success === true) {
+        // Ghi đúng sản phẩm cần thanh toán vào hpstore_checkout_cart để checkout.html nhận ngay
+        const buyNowItem = {
+          MaSP: currentProductData.masp || currentProductData.MaSP,
+          TenSP: currentProductData.tensp || currentProductData.TenSP,
+          GiaBan: currentProductData.giaban || currentProductData.GiaBan,
+          HinhAnh: currentProductData.hinhanh || currentProductData.HinhAnh,
+          SoLuong: selectedQty,
+        };
+        localStorage.setItem("hpstore_checkout_cart", JSON.stringify([buyNowItem]));
+        localStorage.removeItem("hpstore_checkout_discount");
         setTimeout(() => {
           window.location.href = "/src/pages/checkout.html";
-        }, 500);
+        }, 350);
       }
     });
   }
 }
 
 // ─── 8. LOGIC THÊM SẢN PHẨM VÀO GIỎ HÀNG ───
+function getSelectedBranchStock(product) {
+  const totalStock = Number(
+    product.soluongton !== undefined ? product.soluongton : product.SoLuongTon || 0,
+  );
+  const bs = product.branchStock;
+  if (!bs) {
+    return { effectiveStock: totalStock, totalStock, branchName: "kho hàng" };
+  }
+  const selectedMakho = localStorage.getItem("hpstore_selected_makho") || "KHO_TONG";
+  const branchNames = {
+    KHO_TONG: "Kho Tổng Trung Tâm",
+    KHO_CN1: "Chi nhánh 1 (TP.HCM)",
+    KHO_CN2: "Chi nhánh 2 (Hà Nội)",
+  };
+  const branchQty =
+    selectedMakho === "KHO_CN1"
+      ? Number(bs.cn1_HCM ?? 0)
+      : selectedMakho === "KHO_CN2"
+        ? Number(bs.cn2_HaNoi ?? 0)
+        : Number(bs.khoTong ?? totalStock);
+  return {
+    effectiveStock: branchQty,
+    totalStock,
+    branchName: branchNames[selectedMakho] || "chi nhánh đang chọn",
+  };
+}
+
 function executeAddProductToCart(product, quantityToBuy) {
-  const stock = product.soluongton !== undefined ? product.soluongton : product.SoLuongTon;
+  const { effectiveStock: stock, totalStock, branchName } = getSelectedBranchStock(product);
   const maSP = product.masp || product.MaSP;
   const tenSP = product.tensp || product.TenSP;
   const giaBan = product.giaban || product.GiaBan;
   const hinhAnh = product.hinhanh || product.HinhAnh;
 
   if (stock <= 0) {
-    Swal.fire("Hết hàng", "Sản phẩm này hiện tại đã hết hàng trong kho!", "error");
+    Swal.fire(
+      "Tạm hết hàng tại chi nhánh này",
+      totalStock > 0
+        ? `Sản phẩm hiện đã hết tại ${branchName} (nhưng vẫn còn ${totalStock} SP ở chi nhánh khác). Vui lòng chọn chi nhánh còn hàng để đặt mua!`
+        : "Sản phẩm này hiện tại đã hết hàng trên toàn hệ thống!",
+      "warning",
+    );
     return false;
   }
 
