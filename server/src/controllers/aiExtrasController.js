@@ -614,58 +614,80 @@ Hãy trả về JSON thuần (KHÔNG bọc markdown) có dạng:
         deadStockRes,
         smartAlerts,
       ] = await Promise.all([
-        pool.query(
-          `SELECT
-             COUNT(*) FILTER (WHERE trangthai IN ('Chờ xác nhận', 'CHO_XAC_NHAN')) AS pending_orders,
-             COUNT(*) FILTER (WHERE trangthai IN ('Đang giao', 'DANG_GIAO')) AS shipping_orders,
-             COUNT(*) FILTER (WHERE (ngaydat AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date) AS today_orders,
-             COALESCE(SUM(tongtien) FILTER (
-               WHERE (ngaydat AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                 AND trangthai NOT IN ('Đã hủy', 'DA_HUY')
-             ), 0) AS today_revenue,
-             COUNT(*) FILTER (WHERE EXTRACT(YEAR FROM ngaydat) = $1 AND EXTRACT(MONTH FROM ngaydat) = $2) AS month_orders,
-             COUNT(*) FILTER (WHERE EXTRACT(YEAR FROM ngaydat) = $1 AND EXTRACT(MONTH FROM ngaydat) = $2 AND trangthai IN ('Đã giao', 'DA_GIAO', 'Hoàn thành')) AS month_completed,
-             COUNT(*) FILTER (WHERE EXTRACT(YEAR FROM ngaydat) = $1 AND EXTRACT(MONTH FROM ngaydat) = $2 AND trangthai IN ('Đã hủy', 'DA_HUY')) AS month_cancelled,
-             COALESCE(SUM(tongtien) FILTER (
-               WHERE EXTRACT(YEAR FROM ngaydat) = $1 AND EXTRACT(MONTH FROM ngaydat) = $2
-                 AND trangthai NOT IN ('Đã hủy', 'DA_HUY')
-             ), 0) AS month_revenue
-           FROM donhang`,
-          [curYear, curMonth],
-        ),
-        pool.query(
-          `SELECT COALESCE(makho, 'KHO_TONG') AS code,
-                  COUNT(*) AS orders,
-                  COALESCE(SUM(tongtien), 0) AS revenue
-           FROM donhang
-           WHERE EXTRACT(YEAR FROM ngaydat) = $1 AND EXTRACT(MONTH FROM ngaydat) = $2
-             AND trangthai NOT IN ('Đã hủy', 'DA_HUY')
-           GROUP BY COALESCE(makho, 'KHO_TONG')
-           ORDER BY revenue DESC`,
-          [curYear, curMonth],
-        ),
-        pool.query(
-          `SELECT sp.masp, sp.tensp, SUM(ct.soluong) AS sold, SUM(ct.soluong * ct.dongia) AS revenue
-           FROM chitietdonhang ct
-           JOIN donhang dh ON dh.madonhang = ct.madonhang
-           JOIN sanpham sp ON sp.masp = ct.masp
-           WHERE dh.ngaydat >= NOW() - INTERVAL '30 days'
-             AND dh.trangthai NOT IN ('Đã hủy', 'DA_HUY')
-           GROUP BY sp.masp, sp.tensp
-           ORDER BY sold DESC
-           LIMIT 5`,
-        ),
-        pool.query(
-          `SELECT COALESCE(nd.hoten, dh.makhachhang) AS name,
-                  COUNT(*) AS orders,
-                  COALESCE(SUM(dh.tongtien), 0) AS total_spent
-           FROM donhang dh
-           LEFT JOIN nguoidung nd ON nd.mand = dh.makhachhang
-           WHERE dh.trangthai NOT IN ('Đã hủy', 'DA_HUY')
-           GROUP BY COALESCE(nd.hoten, dh.makhachhang)
-           ORDER BY total_spent DESC
-           LIMIT 5`,
-        ),
+        pool
+          .query(
+            `SELECT
+               COUNT(*) FILTER (WHERE trangthai IN ('Chờ xác nhận', 'CHO_XAC_NHAN'))::int AS pending_orders,
+               COUNT(*) FILTER (WHERE trangthai IN ('Đang giao', 'DANG_GIAO'))::int AS shipping_orders,
+               COUNT(*) FILTER (WHERE (ngaydat AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)::int AS today_orders,
+               COALESCE(SUM(tongtien) FILTER (
+                 WHERE (ngaydat AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                   AND trangthai NOT IN ('Đã hủy', 'Hủy', 'DA_HUY')
+               ), 0)::numeric AS today_revenue,
+               COUNT(*) FILTER (WHERE EXTRACT(YEAR FROM ngaydat) = $1 AND EXTRACT(MONTH FROM ngaydat) = $2)::int AS month_orders,
+               COUNT(*) FILTER (WHERE EXTRACT(YEAR FROM ngaydat) = $1 AND EXTRACT(MONTH FROM ngaydat) = $2 AND trangthai IN ('Thành công', 'Đã giao', 'DA_GIAO', 'Hoàn thành'))::int AS month_completed,
+               COUNT(*) FILTER (WHERE EXTRACT(YEAR FROM ngaydat) = $1 AND EXTRACT(MONTH FROM ngaydat) = $2 AND trangthai IN ('Đã hủy', 'Hủy', 'DA_HUY'))::int AS month_cancelled,
+               COALESCE(SUM(tongtien) FILTER (
+                 WHERE EXTRACT(YEAR FROM ngaydat) = $1 AND EXTRACT(MONTH FROM ngaydat) = $2
+                   AND trangthai NOT IN ('Đã hủy', 'Hủy', 'DA_HUY')
+               ), 0)::numeric AS month_revenue
+             FROM donhang`,
+            [curYear, curMonth],
+          )
+          .catch((e) => {
+            console.error("COPILOT orderSummaryRes error:", e.message);
+            return { rows: [{}] };
+          }),
+        pool
+          .query(
+            `SELECT COALESCE(makho, 'KHO_TONG') AS code,
+                    COUNT(*)::int AS orders,
+                    COALESCE(SUM(tongtien), 0)::numeric AS revenue
+             FROM donhang
+             WHERE EXTRACT(YEAR FROM ngaydat) = $1 AND EXTRACT(MONTH FROM ngaydat) = $2
+               AND trangthai NOT IN ('Đã hủy', 'Hủy', 'DA_HUY')
+             GROUP BY COALESCE(makho, 'KHO_TONG')
+             ORDER BY revenue DESC`,
+            [curYear, curMonth],
+          )
+          .catch((e) => {
+            console.error("COPILOT branchMonthRes error:", e.message);
+            return { rows: [] };
+          }),
+        pool
+          .query(
+            `SELECT sp.masp, sp.tensp, SUM(ct.soluong)::int AS sold, SUM(ct.soluong * ct.giaban)::numeric AS revenue
+             FROM chitiet_donhang ct
+             JOIN donhang dh ON dh.madonhang = ct.madonhang
+             JOIN sanpham sp ON sp.masp = ct.masp
+             WHERE dh.ngaydat >= NOW() - INTERVAL '30 days'
+               AND dh.trangthai NOT IN ('Đã hủy', 'Hủy', 'DA_HUY')
+               AND LOWER(COALESCE(sp.tensp, '')) NOT LIKE '%test%'
+             GROUP BY sp.masp, sp.tensp
+             ORDER BY sold DESC
+             LIMIT 5`,
+          )
+          .catch((e) => {
+            console.error("COPILOT topProdRes error:", e.message);
+            return { rows: [] };
+          }),
+        pool
+          .query(
+            `SELECT COALESCE(kh.hoten, nd.hoten, 'Khách hàng') AS name,
+                    COUNT(*)::int AS orders,
+                    COALESCE(SUM(dh.tongtien), 0)::numeric AS total_spent
+             FROM donhang dh
+             LEFT JOIN khachhang kh ON dh.makh = kh.makh
+             LEFT JOIN nguoidung nd ON COALESCE(dh.manguoidung::text, kh.mand::text) = nd.mand::text
+             WHERE dh.trangthai NOT IN ('Đã hủy', 'Hủy', 'DA_HUY')
+             GROUP BY COALESCE(kh.hoten, nd.hoten, 'Khách hàng')
+             ORDER BY total_spent DESC
+             LIMIT 5`,
+          )
+          .catch((e) => {
+            console.error("COPILOT vipCustRes error:", e.message);
+            return { rows: [] };
+          }),
         pool
           .query(
             `SELECT marma, madonhang, tensp, loaiyeucau, trangthai, ngaytao
@@ -677,22 +699,22 @@ Hãy trả về JSON thuần (KHÔNG bọc markdown) có dạng:
           .catch(() => ({ rows: [] })),
         pool
           .query(
-            `SELECT sp.masp, sp.tensp, COALESCE(sp.soluongton, 0) AS stock, sp.giaban
+            `SELECT sp.masp, sp.tensp, COALESCE(sp.soluongton, 0)::int AS stock, sp.giaban
              FROM sanpham sp
              WHERE COALESCE(sp.soluongton, 0) >= 5
                AND LOWER(COALESCE(sp.tensp, '')) NOT LIKE '%test%'
                AND NOT EXISTS (
-                 SELECT 1 FROM chitietdonhang ct
+                 SELECT 1 FROM chitiet_donhang ct
                  JOIN donhang dh ON dh.madonhang = ct.madonhang
                  WHERE ct.masp = sp.masp
                    AND dh.ngaydat >= NOW() - INTERVAL '30 days'
-                   AND dh.trangthai NOT IN ('Đã hủy', 'DA_HUY')
+                   AND dh.trangthai NOT IN ('Đã hủy', 'Hủy', 'DA_HUY')
                )
              ORDER BY sp.soluongton DESC
              LIMIT 5`,
           )
           .catch(() => ({ rows: [] })),
-        WarehouseModel.getSmartInventoryAlerts(30, "ALL").catch(() => ({
+        WarehouseModel.getSmartInventoryAlerts({ days: 30, makho: "ALL" }).catch(() => ({
           summary: { criticalCount: 0, warningCount: 0, outOfStockCount: 0 },
           items: [],
         })),
