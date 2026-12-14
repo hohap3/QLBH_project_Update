@@ -588,6 +588,432 @@ Hãy trả về JSON thuần (KHÔNG bọc markdown) có dạng:
       });
     }
   },
+
+  // 4. [POST] /api/ai/admin-copilot (Admin / Manager / Staff / Employee)
+  adminCopilot: async (req, res) => {
+    try {
+      const message = String(req.body?.message || "").trim();
+      if (!message) {
+        return res.status(400).json({
+          success: false,
+          message: "Vui lòng nhập câu hỏi cho Trợ lý vận hành AI!",
+        });
+      }
+
+      const pool = await poolPromise;
+      const now = new Date();
+      const curYear = now.getFullYear();
+      const curMonth = now.getMonth() + 1;
+
+      const [
+        orderSummaryRes,
+        branchMonthRes,
+        topProdRes,
+        vipCustRes,
+        pendingRmaRes,
+        deadStockRes,
+        smartAlerts,
+      ] = await Promise.all([
+        pool.query(
+          `SELECT
+             COUNT(*) FILTER (WHERE trangthai IN ('Chờ xác nhận', 'CHO_XAC_NHAN')) AS pending_orders,
+             COUNT(*) FILTER (WHERE trangthai IN ('Đang giao', 'DANG_GIAO')) AS shipping_orders,
+             COUNT(*) FILTER (WHERE (ngaydat AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date) AS today_orders,
+             COALESCE(SUM(tongtien) FILTER (
+               WHERE (ngaydat AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                 AND trangthai NOT IN ('Đã hủy', 'DA_HUY')
+             ), 0) AS today_revenue,
+             COUNT(*) FILTER (WHERE EXTRACT(YEAR FROM ngaydat) = $1 AND EXTRACT(MONTH FROM ngaydat) = $2) AS month_orders,
+             COUNT(*) FILTER (WHERE EXTRACT(YEAR FROM ngaydat) = $1 AND EXTRACT(MONTH FROM ngaydat) = $2 AND trangthai IN ('Đã giao', 'DA_GIAO', 'Hoàn thành')) AS month_completed,
+             COUNT(*) FILTER (WHERE EXTRACT(YEAR FROM ngaydat) = $1 AND EXTRACT(MONTH FROM ngaydat) = $2 AND trangthai IN ('Đã hủy', 'DA_HUY')) AS month_cancelled,
+             COALESCE(SUM(tongtien) FILTER (
+               WHERE EXTRACT(YEAR FROM ngaydat) = $1 AND EXTRACT(MONTH FROM ngaydat) = $2
+                 AND trangthai NOT IN ('Đã hủy', 'DA_HUY')
+             ), 0) AS month_revenue
+           FROM donhang`,
+          [curYear, curMonth],
+        ),
+        pool.query(
+          `SELECT COALESCE(makho, 'KHO_TONG') AS code,
+                  COUNT(*) AS orders,
+                  COALESCE(SUM(tongtien), 0) AS revenue
+           FROM donhang
+           WHERE EXTRACT(YEAR FROM ngaydat) = $1 AND EXTRACT(MONTH FROM ngaydat) = $2
+             AND trangthai NOT IN ('Đã hủy', 'DA_HUY')
+           GROUP BY COALESCE(makho, 'KHO_TONG')
+           ORDER BY revenue DESC`,
+          [curYear, curMonth],
+        ),
+        pool.query(
+          `SELECT sp.masp, sp.tensp, SUM(ct.soluong) AS sold, SUM(ct.soluong * ct.dongia) AS revenue
+           FROM chitietdonhang ct
+           JOIN donhang dh ON dh.madonhang = ct.madonhang
+           JOIN sanpham sp ON sp.masp = ct.masp
+           WHERE dh.ngaydat >= NOW() - INTERVAL '30 days'
+             AND dh.trangthai NOT IN ('Đã hủy', 'DA_HUY')
+           GROUP BY sp.masp, sp.tensp
+           ORDER BY sold DESC
+           LIMIT 5`,
+        ),
+        pool.query(
+          `SELECT COALESCE(nd.hoten, dh.makhachhang) AS name,
+                  COUNT(*) AS orders,
+                  COALESCE(SUM(dh.tongtien), 0) AS total_spent
+           FROM donhang dh
+           LEFT JOIN nguoidung nd ON nd.mand = dh.makhachhang
+           WHERE dh.trangthai NOT IN ('Đã hủy', 'DA_HUY')
+           GROUP BY COALESCE(nd.hoten, dh.makhachhang)
+           ORDER BY total_spent DESC
+           LIMIT 5`,
+        ),
+        pool
+          .query(
+            `SELECT marma, madonhang, tensp, loaiyeucau, trangthai, ngaytao
+             FROM yeucau_doitra
+             WHERE trangthai IN ('CHO_XU_LY', 'DANG_XU_LY')
+             ORDER BY ngaytao DESC
+             LIMIT 5`,
+          )
+          .catch(() => ({ rows: [] })),
+        pool
+          .query(
+            `SELECT sp.masp, sp.tensp, COALESCE(sp.soluongton, 0) AS stock, sp.giaban
+             FROM sanpham sp
+             WHERE COALESCE(sp.soluongton, 0) >= 5
+               AND LOWER(COALESCE(sp.tensp, '')) NOT LIKE '%test%'
+               AND NOT EXISTS (
+                 SELECT 1 FROM chitietdonhang ct
+                 JOIN donhang dh ON dh.madonhang = ct.madonhang
+                 WHERE ct.masp = sp.masp
+                   AND dh.ngaydat >= NOW() - INTERVAL '30 days'
+                   AND dh.trangthai NOT IN ('Đã hủy', 'DA_HUY')
+               )
+             ORDER BY sp.soluongton DESC
+             LIMIT 5`,
+          )
+          .catch(() => ({ rows: [] })),
+        WarehouseModel.getSmartInventoryAlerts(30, "ALL").catch(() => ({
+          summary: { criticalCount: 0, warningCount: 0, outOfStockCount: 0 },
+          items: [],
+        })),
+      ]);
+
+      const o = orderSummaryRes.rows?.[0] || {};
+      const pendingOrders = Number(o.pending_orders || 0);
+      const shippingOrders = Number(o.shipping_orders || 0);
+      const todayOrders = Number(o.today_orders || 0);
+      const todayRevenue = Number(o.today_revenue || 0);
+      const monthOrders = Number(o.month_orders || 0);
+      const monthCompleted = Number(o.month_completed || 0);
+      const monthCancelled = Number(o.month_cancelled || 0);
+      const monthRevenue = Number(o.month_revenue || 0);
+      const monthCancelRate =
+        monthOrders > 0 ? Math.round((monthCancelled / monthOrders) * 1000) / 10 : 0;
+
+      const branchMap = {
+        KHO_TONG: "Kho Tổng",
+        KHO_CN1: "CN1 TP.HCM",
+        KHO_CN2: "CN2 Hà Nội",
+      };
+      const branches = (branchMonthRes.rows || []).map((b) => ({
+        name: branchMap[b.code] || b.code,
+        orders: Number(b.orders || 0),
+        revenue: Number(b.revenue || 0),
+      }));
+      const topProducts = (topProdRes.rows || []).map((p) => ({
+        name: p.tensp,
+        sold: Number(p.sold || 0),
+        revenue: Number(p.revenue || 0),
+      }));
+      const vipCustomers = (vipCustRes.rows || []).map((c) => ({
+        name: c.name,
+        orders: Number(c.orders || 0),
+        totalSpent: Number(c.total_spent || 0),
+      }));
+      const pendingRmas = pendingRmaRes.rows || [];
+      const deadStocks = deadStockRes.rows || [];
+      const lowStockItems = (smartAlerts.items || [])
+        .filter((i) => i.severity === "CRITICAL" || i.severity === "WARNING")
+        .slice(0, 6)
+        .map((i) => ({
+          name: i.tensp,
+          branch: i.tenkho || i.makho,
+          stock: i.tonkho,
+          daysLeft: i.days_remaining,
+          severity: i.severity,
+        }));
+
+      const fmtVnd = (n) => `${Number(n || 0).toLocaleString("vi-VN")}đ`;
+      const q = normalizeVi(message);
+
+      // Tạo câu trả lời nội bộ chính xác 100% theo intent (dùng ngay nếu Gemini bận)
+      let localReply = "";
+      if (q.includes("cho xac nhan") || q.includes("don cho") || q.includes("hom nay")) {
+        localReply =
+          `📦 **Tình hình đơn hàng hôm nay & chờ xử lý:**\n` +
+          `- Đơn phát sinh hôm nay: **${todayOrders} đơn** (doanh thu tạm tính **${fmtVnd(todayRevenue)}**).\n` +
+          `- Đang **Chờ xác nhận**: **${pendingOrders} đơn**${pendingOrders > 0 ? " → Nên duyệt sớm trong mục Quản lý đơn hàng" : " (đã xử lý sạch)"}.\n` +
+          `- Đang giao hàng: **${shippingOrders} đơn**.`;
+      } else if (q.includes("ton kho") || q.includes("sap het") || q.includes("het hang") || q.includes("chi nhanh")) {
+        if (lowStockItems.length > 0) {
+          const lines = lowStockItems
+            .map(
+              (i) =>
+                `- **${i.name}** (${i.branch}): còn **${i.stock} SP**${i.daysLeft != null ? ` (~${i.daysLeft} ngày hết)` : ""}`,
+            )
+            .join("\n");
+          localReply = `⚠️ **Cảnh báo tồn kho sắp hết (${lowStockItems.length} mục ưu tiên):**\n${lines}\n\n💡 Bạn có thể vào **Quản lý kho hàng → Tab Dự báo hết hàng** để điều chuyển kho hoặc nhập hàng nhanh 1 chạm.`;
+        } else {
+          localReply = `✅ **Tình trạng tồn kho đang an toàn!** Hiện chưa có sản phẩm nào chạm ngưỡng nguy cấp tại 3 chi nhánh.`;
+        }
+      } else if (q.includes("ban chay") || q.includes("top san pham") || q.includes("top 5")) {
+        if (topProducts.length > 0) {
+          const lines = topProducts
+            .map((p, idx) => `${idx + 1}. **${p.name}** — Đã bán **${p.sold} SP** (${fmtVnd(p.revenue)})`)
+            .join("\n");
+          localReply = `🏆 **Top sản phẩm bán chạy nhất 30 ngày qua:**\n${lines}`;
+        } else {
+          localReply = "Chưa có dữ liệu đơn hàng trong 30 ngày gần nhất để xếp hạng sản phẩm bán chạy.";
+        }
+      } else if (q.includes("vip") || q.includes("khach hang") || q.includes("chi tieu")) {
+        if (vipCustomers.length > 0) {
+          const lines = vipCustomers
+            .map((c, idx) => `${idx + 1}. **${c.name}** — ${c.orders} đơn · Tổng chi **${fmtVnd(c.totalSpent)}**`)
+            .join("\n");
+          localReply = `👑 **Top khách hàng chi tiêu cao nhất HP STORE:**\n${lines}`;
+        } else {
+          localReply = "Chưa có dữ liệu khách hàng mua hàng thành công.";
+        }
+      } else if (q.includes("doi tra") || q.includes("bao hanh") || q.includes("rma")) {
+        if (pendingRmas.length > 0) {
+          const lines = pendingRmas
+            .map((r) => `- **${r.marma}** (Đơn #${r.madonhang}) · ${r.tensp || "Sản phẩm"} · Trạng thái: ${r.trangthai}`)
+            .join("\n");
+          localReply = `🛡️ **Hiện có ${pendingRmas.length} phiếu Đổi trả / Bảo hành cần xử lý:**\n${lines}\n\n💡 Vào mục **Đổi trả & Bảo hành** và bấm nút **✨ AI Gợi ý xử lý** để duyệt nhanh.`;
+        } else {
+          localReply = "✅ **Tuyệt vời!** Hiện không có phiếu Đổi trả / Bảo hành nào đang tồn đọng.";
+        }
+      } else if (q.includes("ton cham") || q.includes("xa kho") || q.includes("ban cham")) {
+        if (deadStocks.length > 0) {
+          const lines = deadStocks
+            .map((d) => `- **${d.tensp}** — Tồn **${d.stock} SP** (Giá ${fmtVnd(d.giaban)}, 0 đơn/30 ngày)`)
+            .join("\n");
+          localReply = `📉 **Sản phẩm tồn kho nhiều nhưng bán chậm (30 ngày qua):**\n${lines}\n\n💡 Gợi ý: Tạo mã Voucher giảm 5–10% hoặc chạy Flash Sale để đẩy nhanh vòng quay vốn.`;
+        } else {
+          localReply = "✅ Hiện không có sản phẩm nào tồn kho cao bị ứ đọng quá 30 ngày.";
+        }
+      } else {
+        const branchStr =
+          branches.length > 0
+            ? branches.map((b) => `${b.name}: ${fmtVnd(b.revenue)} (${b.orders} đơn)`).join(" · ")
+            : "Chưa có phát sinh";
+        localReply =
+          `📊 **Tổng quan vận hành nhanh (Tháng ${curMonth}/${curYear}):**\n` +
+          `- Doanh thu tháng: **${fmtVnd(monthRevenue)}** (${monthOrders} đơn · Hoàn tất: ${monthCompleted} · Hủy: ${monthCancelled} = ${monthCancelRate}%)\n` +
+          `- Hôm nay: **${todayOrders} đơn** (${fmtVnd(todayRevenue)}) · Đang chờ xác nhận: **${pendingOrders} đơn**\n` +
+          `- Theo chi nhánh: ${branchStr}\n` +
+          `- Tồn kho cảnh báo: **${lowStockItems.length} mục** · Đổi trả/BH chờ xử lý: **${pendingRmas.length} phiếu**.`;
+      }
+
+      const quickReplies = [
+        "Đơn chờ xác nhận hôm nay?",
+        "Doanh thu tháng này thế nào?",
+        "Chi nhánh nào sắp hết hàng?",
+        "Top 5 sản phẩm bán chạy?",
+        "Phiếu đổi trả nào đang chờ?",
+        "Sản phẩm tồn chậm nên xả kho?",
+      ];
+
+      // Thử dùng Gemini AI tổng hợp câu trả lời tự nhiên dựa trên 100% số liệu thật
+      const staffRole = String(req.user?.role || "Admin").toUpperCase();
+      const snapshotJson = JSON.stringify({
+        thangHienTai: `${curMonth}/${curYear}`,
+        donHang: {
+          homNay: todayOrders,
+          doanhThuHomNay: todayRevenue,
+          choXacNhan: pendingOrders,
+          dangGiao: shippingOrders,
+          tongDonThang: monthOrders,
+          hoanTatThang: monthCompleted,
+          huyThang: monthCancelled,
+          tyLeHuyPct: monthCancelRate,
+          doanhThuThang: monthRevenue,
+        },
+        doanhThuChiNhanhThang: branches,
+        topSanPham30Ngay: topProducts,
+        topKhachVip: vipCustomers,
+        canhBaoTonKho: lowStockItems,
+        doiTraChoXuLy: pendingRmas.length,
+        hangTonCham30Ngay: deadStocks.map((d) => ({ ten: d.tensp, ton: d.stock, gia: d.giaban })),
+      });
+
+      const gemPrompt = `Bạn là Trợ lý AI vận hành nội bộ (Admin Copilot) của HP STORE, đang hỗ trợ ${staffRole}.
+Dữ liệu thời gian thực từ Database HP STORE:
+${snapshotJson}
+
+Câu hỏi của nhân sự: "${message}"
+
+Yêu cầu:
+- Trả lời ngắn gọn, súc tích, chuyên nghiệp bằng tiếng Việt (tối đa 140 từ).
+- CHỈ dùng số liệu thật trong JSON trên, tuyệt đối không bịa số.
+- Dùng gạch đầu dòng và in đậm (**...**) các con số quan trọng.
+- Nếu phù hợp, kết thúc bằng 1 gợi ý hành động ngắn gọn (1 câu).`;
+
+      const gem = await callGeminiSimple(gemPrompt, 420);
+      if (gem?.text) {
+        return res.status(200).json({
+          success: true,
+          reply: gem.text,
+          quickReplies,
+          source: `gemini:${gem.model}`,
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        reply: localReply,
+        quickReplies,
+        source: "smart-local",
+      });
+    } catch (error) {
+      console.error("ADMIN COPILOT ERROR:", error);
+      return res.status(500).json({
+        success: false,
+        message: "Lỗi khi truy vấn Trợ lý vận hành AI!",
+      });
+    }
+  },
+
+  // 5. [POST] /api/ai/rma-assist (Admin / Manager / Staff / Employee)
+  rmaAssist: async (req, res) => {
+    try {
+      const { maRma, maDonHang, loaiYeuCau, lyDo, tenSP } = req.body || {};
+      const pool = await poolPromise;
+
+      let rmaRecord = null;
+      if (maRma) {
+        const rmaRes = await pool.query(
+          `SELECT r.*, dh.ngaydat, dh.tongtien, dh.trangthai AS order_status
+           FROM yeucau_doitra r
+           LEFT JOIN donhang dh ON dh.madonhang = r.madonhang
+           WHERE r.marma = $1
+           LIMIT 1`,
+          [String(maRma).trim()],
+        );
+        rmaRecord = rmaRes.rows?.[0] || null;
+      }
+
+      const type = String(rmaRecord?.loaiyeucau || loaiYeuCau || "BAO_HANH").toUpperCase();
+      const reason = String(rmaRecord?.lydo || lyDo || "").trim();
+      const productName = rmaRecord?.tensp || tenSP || "sản phẩm";
+      const orderId = rmaRecord?.madonhang || maDonHang || "";
+      const orderDate = rmaRecord?.ngaydat ? new Date(rmaRecord.ngaydat) : null;
+      const daysSinceOrder = orderDate
+        ? Math.max(0, Math.floor((Date.now() - orderDate.getTime()) / (1000 * 60 * 60 * 24)))
+        : null;
+
+      const normReason = normalizeVi(reason);
+      const userFaultKeywords = [
+        "roi vo", "vo man", "be man", "nut kinh", "vao nuoc", "ngam nuoc",
+        "roi nuoc", "can mop", "tu y thao", "tu thao", "dap", "chay do sac ngoai",
+        "doi y", "khong thich nua", "khong hop mau",
+      ];
+      const matchedFault = userFaultKeywords.find((k) => normReason.includes(k));
+
+      let recommendedStatus = "DA_DUYET";
+      let decisionLabel = "Đề xuất: Duyệt yêu cầu";
+      let riskLevel = "LOW";
+      let policyNotes = [];
+      let suggestedReply = "";
+
+      if (matchedFault) {
+        recommendedStatus = "TU_CHOI";
+        decisionLabel = "Đề xuất: Từ chối (Ngoài phạm vi bảo hành)";
+        riskLevel = "HIGH";
+        policyNotes.push(
+          `Phát hiện dấu hiệu lỗi do người dùng/tác động vật lý hoặc đổi ý ("${matchedFault}"), không thuộc diện 1 đổi 1 / bảo hành miễn phí.`,
+        );
+        suggestedReply = `Chào quý khách, HP STORE rất tiếc chưa thể duyệt yêu cầu cho ${productName} (đơn #${orderId}) do tình trạng máy không thuộc phạm vi bảo hành/đổi trả miễn phí theo chính sách cửa hàng. Quý khách có thể mang máy đến chi nhánh HP STORE gần nhất để kỹ thuật viên hỗ trợ kiểm tra sửa chữa có trợ giá tốt nhất ạ.`;
+      } else if (type === "DOI_MOI" && daysSinceOrder !== null && daysSinceOrder > 30) {
+        recommendedStatus = "TU_CHOI";
+        decisionLabel = "Đề xuất: Từ chối 1 đổi 1 (Quá hạn 30 ngày)";
+        riskLevel = "HIGH";
+        policyNotes.push(
+          `Đơn hàng đã mua cách đây ${daysSinceOrder} ngày — vượt quá hạn 30 ngày đổi mới 1-1. Có thể hướng dẫn khách chuyển sang Bảo hành chính hãng 12 tháng.`,
+        );
+        suggestedReply = `Chào quý khách, đơn hàng #${orderId} (${productName}) đã quá thời hạn 30 ngày áp dụng chính sách 1 đổi 1. HP STORE xin phép từ chối yêu cầu đổi mới, nhưng máy vẫn còn trong thời hạn Bảo hành chính hãng 12 tháng — quý khách vui lòng tạo yêu cầu Bảo hành hoặc mang máy tới chi nhánh HP STORE để được hỗ trợ miễn phí ạ.`;
+      } else if (type === "BAO_HANH" && daysSinceOrder !== null && daysSinceOrder > 365) {
+        recommendedStatus = "TU_CHOI";
+        decisionLabel = "Đề xuất: Từ chối (Hết hạn bảo hành 12 tháng)";
+        riskLevel = "HIGH";
+        policyNotes.push(`Đơn hàng đã mua cách đây ${daysSinceOrder} ngày — vượt quá thời hạn bảo hành 12 tháng.`);
+        suggestedReply = `Chào quý khách, sản phẩm ${productName} thuộc đơn #${orderId} đã hết thời hạn bảo hành chính hãng 12 tháng. HP STORE rất tiếc chưa thể áp dụng bảo hành miễn phí, nhưng vẫn hỗ trợ kiểm tra & sửa chữa dịch vụ với chi phí ưu đãi cho thành viên HP Member ạ.`;
+      } else if (type === "HOAN_TIEN" && daysSinceOrder !== null && daysSinceOrder > 15) {
+        recommendedStatus = "DANG_XU_LY";
+        decisionLabel = "Đề xuất: Kiểm tra kỹ thuật trước khi quyết định";
+        riskLevel = "MEDIUM";
+        policyNotes.push(
+          `Đơn hàng đã mua ${daysSinceOrder} ngày (> 15 ngày). Cần kỹ thuật viên xác minh lỗi phần cứng thực tế trước khi duyệt hoàn tiền.`,
+        );
+        suggestedReply = `Chào quý khách, HP STORE đã tiếp nhận yêu cầu hoàn tiền cho ${productName} (đơn #${orderId}). Bộ phận kỹ thuật đang kiểm tra xác minh tình trạng sản phẩm và sẽ liên hệ phản hồi kết quả chi tiết cho quý khách trong vòng 24 giờ làm việc ạ.`;
+      } else {
+        recommendedStatus = "DA_DUYET";
+        decisionLabel =
+          type === "DOI_MOI"
+            ? "Đề xuất: Duyệt 1 đổi 1"
+            : type === "HOAN_TIEN"
+              ? "Đề xuất: Duyệt hoàn tiền"
+              : "Đề xuất: Duyệt bảo hành 12T";
+        riskLevel = "LOW";
+        if (daysSinceOrder !== null) {
+          policyNotes.push(`Đơn hàng mua cách đây ${daysSinceOrder} ngày — hợp lệ theo chính sách HP STORE.`);
+        } else {
+          policyNotes.push("Nội dung khiếu nại không có dấu hiệu vi phạm điều khoản bảo hành.");
+        }
+        suggestedReply =
+          type === "DOI_MOI"
+            ? `Chào quý khách, HP STORE đã duyệt yêu cầu 1 đổi 1 cho ${productName} (đơn #${orderId}). Quý khách vui lòng mang máy kèm hộp/phụ kiện đến chi nhánh HP STORE gần nhất (CN1 TP.HCM hoặc CN2 Hà Nội) để được kỹ thuật viên kiểm tra và đổi máy mới ngay ạ.`
+            : type === "HOAN_TIEN"
+              ? `Chào quý khách, HP STORE đã duyệt yêu cầu hoàn tiền cho ${productName} (đơn #${orderId}). Nhân viên CSKH sẽ liên hệ xác nhận thông tin tài khoản và hoàn tiền trong 1–3 ngày làm việc sau khi nhận lại sản phẩm ạ.`
+              : `Chào quý khách, HP STORE đã duyệt yêu cầu bảo hành chính hãng cho ${productName} (đơn #${orderId}). Quý khách vui lòng gửi máy về chi nhánh HP STORE gần nhất để trung tâm bảo hành tiếp nhận và xử lý nhanh nhất ạ.`;
+      }
+
+      let source = "smart-local";
+      const gemPrompt = `Bạn là trợ lý CSKH chuyên nghiệp của cửa hàng công nghệ HP STORE.
+Thông tin phiếu yêu cầu:
+- Mã đơn: #${orderId} | Sản phẩm: ${productName} | Loại: ${type}
+- Số ngày kể từ ngày mua: ${daysSinceOrder !== null ? `${daysSinceOrder} ngày` : "Không rõ"}
+- Lý do khách gửi: "${reason || "Không ghi rõ"}"
+- Kết luận chính sách nội bộ: ${decisionLabel} (${policyNotes.join(" ")})
+
+Hãy viết lại 1 câu phản hồi gửi khách hàng thật lịch sự, rõ ràng, chuyên nghiệp (2–3 câu tiếng Việt, tối đa 65 từ), KHÔNG bọc dấu ngoặc kép hay markdown, bám sát đúng quyết định "${decisionLabel}".`;
+
+      const gem = await callGeminiSimple(gemPrompt, 220);
+      if (gem?.text) {
+        suggestedReply = gem.text.replace(/^["']|["']$/g, "").trim();
+        source = `gemini:${gem.model}`;
+      }
+
+      return res.status(200).json({
+        success: true,
+        data: {
+          recommendedStatus,
+          decisionLabel,
+          riskLevel,
+          daysSinceOrder,
+          policyCheck: policyNotes.join(" "),
+          suggestedReply,
+          source,
+        },
+      });
+    } catch (error) {
+      console.error("AI RMA ASSIST ERROR:", error);
+      return res.status(500).json({
+        success: false,
+        message: "Lỗi khi nhờ AI phân tích phiếu đổi trả!",
+      });
+    }
+  },
 };
 
 module.exports = aiExtrasController;

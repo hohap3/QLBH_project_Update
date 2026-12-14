@@ -8,8 +8,10 @@ import {
   fetchOperationalNotifications,
   renderNotificationMenuHtml,
 } from "./common/adminNotifications.js";
+import { initAdminCopilot } from "./common/adminCopilot.js";
 
 initModernMotion();
+initAdminCopilot();
 
 let latestStaffNotifSummary = null;
 

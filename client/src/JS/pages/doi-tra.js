@@ -88,6 +88,14 @@ export async function initRmaManager() {
   const btnExport = document.getElementById("btnExportRmaCsv");
   const modalEl = document.getElementById("rmaProcessModal");
   const form = document.getElementById("rmaProcessForm");
+  const btnAiRmaAssist = document.getElementById("btnAiRmaAssist");
+  const rmaAiResultBox = document.getElementById("rmaAiResultBox");
+  const rmaAiDecisionBadge = document.getElementById("rmaAiDecisionBadge");
+  const rmaAiSourceTag = document.getElementById("rmaAiSourceTag");
+  const rmaAiPolicyNote = document.getElementById("rmaAiPolicyNote");
+  const rmaAiReplyPreview = document.getElementById("rmaAiReplyPreview");
+  const btnApplyAiRma = document.getElementById("btnApplyAiRma");
+  let lastAiSuggestion = null;
 
   if (!tableBody) return;
   if (modalEl) rmaModal = new Modal(modalEl);
@@ -228,8 +236,72 @@ export async function initRmaManager() {
     document.getElementById("rmaModalReason").innerText = item.lydo || "";
     document.getElementById("rmaNewStatus").value = item.trangthai || "CHO_XU_LY";
     document.getElementById("rmaAdminReply").value = item.phanhoi_admin || "";
+    lastAiSuggestion = null;
+    if (rmaAiResultBox) rmaAiResultBox.classList.add("d-none");
     rmaModal.show();
   };
+
+  if (btnAiRmaAssist) {
+    btnAiRmaAssist.onclick = async () => {
+      const maRma = document.getElementById("rmaTargetId")?.value || "";
+      if (!maRma) return;
+      const origHtml = btnAiRmaAssist.innerHTML;
+      btnAiRmaAssist.disabled = true;
+      btnAiRmaAssist.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Đang phân tích...`;
+
+      try {
+        const res = await axios.post(
+          `${BASE_URL}/ai/rma-assist`,
+          { maRma },
+          getAuthHeaders(),
+        );
+        const ai = res.data?.data;
+        if (res.data?.success && ai) {
+          lastAiSuggestion = ai;
+          if (rmaAiDecisionBadge) {
+            rmaAiDecisionBadge.innerText = ai.decisionLabel || "Đề xuất xử lý";
+            rmaAiDecisionBadge.className =
+              ai.recommendedStatus === "TU_CHOI"
+                ? "badge rounded-pill bg-danger"
+                : ai.recommendedStatus === "DANG_XU_LY"
+                  ? "badge rounded-pill bg-warning text-dark"
+                  : "badge rounded-pill bg-success";
+          }
+          if (rmaAiSourceTag) {
+            rmaAiSourceTag.innerText = String(ai.source || "").startsWith("gemini:")
+              ? "✨ Gemini AI"
+              : "Chính sách HP STORE";
+          }
+          if (rmaAiPolicyNote) rmaAiPolicyNote.innerText = ai.policyCheck || "";
+          if (rmaAiReplyPreview) rmaAiReplyPreview.innerText = ai.suggestedReply || "";
+          if (rmaAiResultBox) rmaAiResultBox.classList.remove("d-none");
+        }
+      } catch (err) {
+        Swal.fire(
+          "Không thể gợi ý",
+          err.response?.data?.message || "Lỗi kết nối trợ lý AI!",
+          "error",
+        );
+      } finally {
+        btnAiRmaAssist.disabled = false;
+        btnAiRmaAssist.innerHTML = origHtml;
+      }
+    };
+  }
+
+  if (btnApplyAiRma) {
+    btnApplyAiRma.onclick = () => {
+      if (!lastAiSuggestion) return;
+      const statusEl = document.getElementById("rmaNewStatus");
+      const replyEl = document.getElementById("rmaAdminReply");
+      if (statusEl && lastAiSuggestion.recommendedStatus) {
+        statusEl.value = lastAiSuggestion.recommendedStatus;
+      }
+      if (replyEl && lastAiSuggestion.suggestedReply) {
+        replyEl.value = lastAiSuggestion.suggestedReply;
+      }
+    };
+  }
 
   if (form) {
     form.onsubmit = async (e) => {

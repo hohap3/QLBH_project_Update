@@ -22,5 +22,17 @@ router.get(
   authorizeRoles("Admin", "Manager"),
   aiExtrasController.getBusinessInsights,
 );
+router.post(
+  "/admin-copilot",
+  verifyToken,
+  authorizeRoles("Admin", "Manager", "Employee", "Staff"),
+  aiExtrasController.adminCopilot,
+);
+router.post(
+  "/rma-assist",
+  verifyToken,
+  authorizeRoles("Admin", "Manager", "Employee", "Staff"),
+  aiExtrasController.rmaAssist,
+);
 
 module.exports = router;

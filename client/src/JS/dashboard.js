@@ -10,8 +10,10 @@ import {
   fetchOperationalNotifications,
   renderNotificationMenuHtml,
 } from "./common/adminNotifications.js";
+import { initAdminCopilot } from "./common/adminCopilot.js";
 
 initModernMotion();
+initAdminCopilot();
 
 // Đưa bootstrap vào window scope để các thành phần và plugin khác sử dụng mượt mà
 window.bootstrap = bootstrap;

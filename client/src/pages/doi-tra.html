@@ -159,6 +159,29 @@
             <div class="mt-1"><span class="text-muted">Lý do khách gửi:</span> <span id="rmaModalReason" class="text-dark">---</span></div>
           </div>
 
+          <!-- Trợ lý AI thẩm định chính sách & soạn phản hồi -->
+          <div class="mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="small fw-semibold text-primary">
+                <i class="fa-solid fa-wand-magic-sparkles me-1"></i>Trợ lý AI thẩm định chính sách
+              </span>
+              <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold" id="btnAiRmaAssist">
+                <i class="fa-solid fa-wand-magic-sparkles me-1"></i>AI Gợi ý xử lý
+              </button>
+            </div>
+            <div id="rmaAiResultBox" class="d-none p-3 rounded-3 border bg-primary-subtle bg-opacity-10 small">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+                <span id="rmaAiDecisionBadge" class="badge rounded-pill bg-primary">Đề xuất</span>
+                <span id="rmaAiSourceTag" class="text-muted" style="font-size: 11px;"></span>
+              </div>
+              <div id="rmaAiPolicyNote" class="text-dark mb-2"></div>
+              <div class="p-2 rounded bg-white border text-secondary mb-2" id="rmaAiReplyPreview" style="font-size: 12.5px;"></div>
+              <button type="button" class="btn btn-sm btn-primary rounded-3 fw-semibold" id="btnApplyAiRma">
+                <i class="fa-solid fa-check me-1"></i>Áp dụng trạng thái &amp; câu phản hồi
+              </button>
+            </div>
+          </div>
+
           <div class="mb-3">
             <label class="form-label fw-semibold">Cập nhật trạng thái <span class="text-danger">*</span></label>
             <select class="form-select" id="rmaNewStatus" required>
