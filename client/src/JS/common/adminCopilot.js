@@ -1,7 +1,13 @@
 // client/src/JS/common/adminCopilot.js
 // Trợ lý AI vận hành nội bộ dành riêng cho Admin & Nhân viên (JWT protected)
 
-const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const API_BASE =
+  import.meta.env.VITE_API_URL ||
+  (typeof window !== "undefined" &&
+  (window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1")
+    ? "http://localhost:5000/api"
+    : "https://qlbh-project.onrender.com/api");
 
 function getToken() {
   let token = localStorage.getItem("token") || "";
@@ -356,14 +362,25 @@ export function initAdminCopilot() {
         },
         body: JSON.stringify({ message: q }),
       });
-      const data = await res.json();
+      const rawText = await res.text();
+      let data = null;
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        data = null;
+      }
       loadingEl.remove();
 
       if (res.ok && data?.success) {
         appendMessage("bot", data.reply || "Đã xử lý xong.", data.source || "");
         if (Array.isArray(data.quickReplies)) renderChips(data.quickReplies);
+      } else if (res.status === 404) {
+        appendMessage(
+          "bot",
+          "Máy chủ đang cập nhật phiên bản mới (404). Vui lòng đợi Render deploy xong khoảng 1–2 phút rồi thử lại nhé!",
+        );
       } else {
-        appendMessage("bot", data?.message || "Không thể truy vấn AI Copilot lúc này.");
+        appendMessage("bot", data?.message || `Không thể truy vấn AI Copilot lúc này (Mã ${res.status}).`);
       }
     } catch (err) {
       loadingEl.remove();
