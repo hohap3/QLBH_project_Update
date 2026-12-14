@@ -1340,8 +1340,15 @@ async function runAiBusinessInsights() {
     }
 
     const scoreColor =
-      hs.total >= 85 ? "#059669" : hs.total >= 70 ? "#2563eb" : hs.total >= 55 ? "#d97706" : "#dc2626";
-    const pillarsHtml = (hs.pillars || [])
+      hs.grade === "Xuất sắc"
+        ? "#059669"
+        : hs.total >= 70
+          ? "#2563eb"
+          : hs.total >= 55
+            ? "#d97706"
+            : "#dc2626";
+    const pillarsList = hs.pillars || [];
+    const pillarsHtml = pillarsList
       .map((p) => {
         const pct = p.max > 0 ? Math.round((p.score / p.max) * 100) : 0;
         const barColor = pct >= 80 ? "bg-success" : pct >= 55 ? "bg-primary" : "bg-warning";
@@ -1358,6 +1365,24 @@ async function runAiBusinessInsights() {
         `;
       })
       .join("");
+
+    const weakestPillar = pillarsList.reduce((min, p) => {
+      if (!p || !p.max) return min;
+      const ratio = p.score / p.max;
+      if (!min || ratio < min.ratio) return { ...p, ratio };
+      return min;
+    }, null);
+
+    const healthFooterHtml =
+      weakestPillar && weakestPillar.ratio < 0.8
+        ? `<div class="mt-3 pt-2 border-top d-flex align-items-center gap-2 rounded-2 px-2 py-1" style="background: #fffbeb; font-size: 11.5px; color: #92400e;">
+             <i class="fa-solid fa-triangle-exclamation text-warning"></i>
+             <span>Ưu tiên cải thiện: <strong>${esc(weakestPillar.label)} (${weakestPillar.score}/${weakestPillar.max})</strong></span>
+           </div>`
+        : `<div class="mt-3 pt-2 border-top d-flex align-items-center gap-2 rounded-2 px-2 py-1" style="background: #ecfdf5; font-size: 11.5px; color: #065f46;">
+             <i class="fa-solid fa-circle-check text-success"></i>
+             <span>Cả 4 trụ cột vận hành đều đạt mức tốt</span>
+           </div>`;
 
     const forecastSign = fc.growthPct >= 0 ? "+" : "";
     const forecastBadgeClass =
@@ -1380,16 +1405,19 @@ async function runAiBusinessInsights() {
       <div class="row g-3 mb-3">
         <!-- Cột 1: Điểm sức khỏe cửa hàng -->
         <div class="col-md-5 col-lg-4">
-          <div class="bg-white rounded-3 border p-3 h-100">
-            <div class="d-flex align-items-center justify-content-between mb-2">
-              <span class="text-muted fw-semibold text-uppercase" style="font-size: 11px;">Điểm sức khỏe cửa hàng</span>
-              <span class="badge rounded-pill px-2 py-1" style="background: ${scoreColor}1a; color: ${scoreColor}; font-size: 11px;">${esc(hs.grade)}</span>
+          <div class="bg-white rounded-3 border p-3 h-100 d-flex flex-column justify-content-between">
+            <div>
+              <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="text-muted fw-semibold text-uppercase" style="font-size: 11px;">Điểm sức khỏe cửa hàng</span>
+                <span class="badge rounded-pill px-2 py-1" style="background: ${scoreColor}1a; color: ${scoreColor}; font-size: 11px;">${esc(hs.grade)}</span>
+              </div>
+              <div class="d-flex align-items-baseline gap-1 mb-2">
+                <span class="fs-2 fw-bold lh-1" style="color: ${scoreColor};">${hs.total}</span>
+                <span class="text-muted small fw-semibold">/ 100 điểm</span>
+              </div>
+              ${pillarsHtml}
             </div>
-            <div class="d-flex align-items-baseline gap-1 mb-2">
-              <span class="fs-2 fw-bold lh-1" style="color: ${scoreColor};">${hs.total}</span>
-              <span class="text-muted small fw-semibold">/ 100 điểm</span>
-            </div>
-            ${pillarsHtml}
+            ${healthFooterHtml}
           </div>
         </div>
 

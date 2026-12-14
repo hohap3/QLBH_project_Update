@@ -453,26 +453,30 @@ Cấu trúc: 1 câu giới thiệu hấp dẫn, sau đó 4 gạch đầu dòng (
           : Math.max(4, Math.min(25, Math.round(25 * (1 - cancelRate / 45))));
       const inventoryScore = Math.max(5, 25 - criticalItems.length * 4);
       const afterSalesScore = Math.max(5, 20 - pendingRmaCount * 3);
+      const pillars = [
+        { label: "Doanh thu", score: revenueScore, max: 30 },
+        { label: "Hoàn tất đơn", score: fulfillmentScore, max: 25 },
+        { label: "An toàn kho", score: inventoryScore, max: 25 },
+        { label: "Đổi trả & Bảo hành", score: afterSalesScore, max: 20 },
+      ];
+      const hasWeakPillar = pillars.some((p) => p.max > 0 && p.score / p.max < 0.55);
       const totalHealthScore =
         revenueScore + fulfillmentScore + inventoryScore + afterSalesScore;
       const healthGrade =
-        totalHealthScore >= 85
+        totalHealthScore >= 85 && !hasWeakPillar
           ? "Xuất sắc"
-          : totalHealthScore >= 70
-            ? "Tốt"
-            : totalHealthScore >= 55
-              ? "Cần chú ý"
-              : "Cảnh báo";
+          : totalHealthScore >= 85 && hasWeakPillar
+            ? "Tốt · Cần tối ưu"
+            : totalHealthScore >= 70
+              ? "Tốt"
+              : totalHealthScore >= 55
+                ? "Cần chú ý"
+                : "Cảnh báo";
 
       const healthScore = {
         total: totalHealthScore,
         grade: healthGrade,
-        pillars: [
-          { label: "Doanh thu", score: revenueScore, max: 30 },
-          { label: "Hoàn tất đơn", score: fulfillmentScore, max: 25 },
-          { label: "An toàn kho", score: inventoryScore, max: 25 },
-          { label: "Đổi trả & Bảo hành", score: afterSalesScore, max: 20 },
-        ],
+        pillars,
       };
 
       // 2. Dự báo doanh thu tháng kế tiếp (Weighted Moving Trend từ các tháng gần nhất)
