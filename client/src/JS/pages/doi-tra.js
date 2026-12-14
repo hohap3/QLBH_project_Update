@@ -241,10 +241,29 @@ export async function initRmaManager() {
     rmaModal.show();
   };
 
+  const statusSelectEl = document.getElementById("rmaNewStatus");
+
+  const updateAiPreviewForStatus = (statusCode) => {
+    if (!lastAiSuggestion || !rmaAiReplyPreview) return;
+    const map = lastAiSuggestion.repliesByStatus || {};
+    const text = map[statusCode] || lastAiSuggestion.suggestedReply || "";
+    rmaAiReplyPreview.innerText = text;
+  };
+
+  if (statusSelectEl) {
+    statusSelectEl.onchange = () => {
+      if (lastAiSuggestion) {
+        updateAiPreviewForStatus(statusSelectEl.value);
+      }
+    };
+  }
+
   if (btnAiRmaAssist) {
     btnAiRmaAssist.onclick = async () => {
       const maRma = document.getElementById("rmaTargetId")?.value || "";
       if (!maRma) return;
+      const selectedStatus = statusSelectEl?.value || "";
+      const targetStatus = selectedStatus && selectedStatus !== "CHO_XU_LY" ? selectedStatus : "";
       const origHtml = btnAiRmaAssist.innerHTML;
       btnAiRmaAssist.disabled = true;
       btnAiRmaAssist.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Đang phân tích...`;
@@ -252,7 +271,7 @@ export async function initRmaManager() {
       try {
         const res = await axios.post(
           `${BASE_URL}/ai/rma-assist`,
-          { maRma },
+          { maRma, targetStatus },
           getAuthHeaders(),
         );
         const ai = res.data?.data;
@@ -273,7 +292,8 @@ export async function initRmaManager() {
               : "Chính sách HP STORE";
           }
           if (rmaAiPolicyNote) rmaAiPolicyNote.innerText = ai.policyCheck || "";
-          if (rmaAiReplyPreview) rmaAiReplyPreview.innerText = ai.suggestedReply || "";
+          const activeStatus = targetStatus || ai.recommendedStatus || selectedStatus;
+          updateAiPreviewForStatus(activeStatus);
           if (rmaAiResultBox) rmaAiResultBox.classList.remove("d-none");
         }
       } catch (err) {
@@ -294,11 +314,19 @@ export async function initRmaManager() {
       if (!lastAiSuggestion) return;
       const statusEl = document.getElementById("rmaNewStatus");
       const replyEl = document.getElementById("rmaAdminReply");
-      if (statusEl && lastAiSuggestion.recommendedStatus) {
-        statusEl.value = lastAiSuggestion.recommendedStatus;
+      if (statusEl) {
+        // Nếu đang ở Chờ xử lý thì tự động chuyển sang trạng thái AI đề xuất; nếu nhân viên đã chọn trạng thái khác thì giữ nguyên trạng thái họ chọn
+        if (statusEl.value === "CHO_XU_LY" && lastAiSuggestion.recommendedStatus) {
+          statusEl.value = lastAiSuggestion.recommendedStatus;
+        }
       }
-      if (replyEl && lastAiSuggestion.suggestedReply) {
-        replyEl.value = lastAiSuggestion.suggestedReply;
+      const chosenStatus = statusEl?.value || lastAiSuggestion.recommendedStatus;
+      const matchedReply =
+        lastAiSuggestion.repliesByStatus?.[chosenStatus] ||
+        lastAiSuggestion.suggestedReply ||
+        "";
+      if (replyEl && matchedReply) {
+        replyEl.value = matchedReply;
       }
     };
   }

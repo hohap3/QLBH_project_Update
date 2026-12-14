@@ -909,7 +909,7 @@ Yêu cầu:
   // 5. [POST] /api/ai/rma-assist (Admin / Manager / Staff / Employee)
   rmaAssist: async (req, res) => {
     try {
-      const { maRma, maDonHang, loaiYeuCau, lyDo, tenSP } = req.body || {};
+      const { maRma, maDonHang, loaiYeuCau, lyDo, tenSP, targetStatus } = req.body || {};
       const pool = await poolPromise;
 
       let rmaRecord = null;
@@ -945,8 +945,7 @@ Yêu cầu:
       let recommendedStatus = "DA_DUYET";
       let decisionLabel = "Đề xuất: Duyệt yêu cầu";
       let riskLevel = "LOW";
-      let policyNotes = [];
-      let suggestedReply = "";
+      const policyNotes = [];
 
       if (matchedFault) {
         recommendedStatus = "TU_CHOI";
@@ -955,7 +954,6 @@ Yêu cầu:
         policyNotes.push(
           `Phát hiện dấu hiệu lỗi do người dùng/tác động vật lý hoặc đổi ý ("${matchedFault}"), không thuộc diện 1 đổi 1 / bảo hành miễn phí.`,
         );
-        suggestedReply = `Chào quý khách, HP STORE rất tiếc chưa thể duyệt yêu cầu cho ${productName} (đơn #${orderId}) do tình trạng máy không thuộc phạm vi bảo hành/đổi trả miễn phí theo chính sách cửa hàng. Quý khách có thể mang máy đến chi nhánh HP STORE gần nhất để kỹ thuật viên hỗ trợ kiểm tra sửa chữa có trợ giá tốt nhất ạ.`;
       } else if (type === "DOI_MOI" && daysSinceOrder !== null && daysSinceOrder > 30) {
         recommendedStatus = "TU_CHOI";
         decisionLabel = "Đề xuất: Từ chối 1 đổi 1 (Quá hạn 30 ngày)";
@@ -963,13 +961,11 @@ Yêu cầu:
         policyNotes.push(
           `Đơn hàng đã mua cách đây ${daysSinceOrder} ngày — vượt quá hạn 30 ngày đổi mới 1-1. Có thể hướng dẫn khách chuyển sang Bảo hành chính hãng 12 tháng.`,
         );
-        suggestedReply = `Chào quý khách, đơn hàng #${orderId} (${productName}) đã quá thời hạn 30 ngày áp dụng chính sách 1 đổi 1. HP STORE xin phép từ chối yêu cầu đổi mới, nhưng máy vẫn còn trong thời hạn Bảo hành chính hãng 12 tháng — quý khách vui lòng tạo yêu cầu Bảo hành hoặc mang máy tới chi nhánh HP STORE để được hỗ trợ miễn phí ạ.`;
       } else if (type === "BAO_HANH" && daysSinceOrder !== null && daysSinceOrder > 365) {
         recommendedStatus = "TU_CHOI";
         decisionLabel = "Đề xuất: Từ chối (Hết hạn bảo hành 12 tháng)";
         riskLevel = "HIGH";
         policyNotes.push(`Đơn hàng đã mua cách đây ${daysSinceOrder} ngày — vượt quá thời hạn bảo hành 12 tháng.`);
-        suggestedReply = `Chào quý khách, sản phẩm ${productName} thuộc đơn #${orderId} đã hết thời hạn bảo hành chính hãng 12 tháng. HP STORE rất tiếc chưa thể áp dụng bảo hành miễn phí, nhưng vẫn hỗ trợ kiểm tra & sửa chữa dịch vụ với chi phí ưu đãi cho thành viên HP Member ạ.`;
       } else if (type === "HOAN_TIEN" && daysSinceOrder !== null && daysSinceOrder > 15) {
         recommendedStatus = "DANG_XU_LY";
         decisionLabel = "Đề xuất: Kiểm tra kỹ thuật trước khi quyết định";
@@ -977,7 +973,6 @@ Yêu cầu:
         policyNotes.push(
           `Đơn hàng đã mua ${daysSinceOrder} ngày (> 15 ngày). Cần kỹ thuật viên xác minh lỗi phần cứng thực tế trước khi duyệt hoàn tiền.`,
         );
-        suggestedReply = `Chào quý khách, HP STORE đã tiếp nhận yêu cầu hoàn tiền cho ${productName} (đơn #${orderId}). Bộ phận kỹ thuật đang kiểm tra xác minh tình trạng sản phẩm và sẽ liên hệ phản hồi kết quả chi tiết cho quý khách trong vòng 24 giờ làm việc ạ.`;
       } else {
         recommendedStatus = "DA_DUYET";
         decisionLabel =
@@ -992,27 +987,70 @@ Yêu cầu:
         } else {
           policyNotes.push("Nội dung khiếu nại không có dấu hiệu vi phạm điều khoản bảo hành.");
         }
-        suggestedReply =
-          type === "DOI_MOI"
-            ? `Chào quý khách, HP STORE đã duyệt yêu cầu 1 đổi 1 cho ${productName} (đơn #${orderId}). Quý khách vui lòng mang máy kèm hộp/phụ kiện đến chi nhánh HP STORE gần nhất (CN1 TP.HCM hoặc CN2 Hà Nội) để được kỹ thuật viên kiểm tra và đổi máy mới ngay ạ.`
-            : type === "HOAN_TIEN"
-              ? `Chào quý khách, HP STORE đã duyệt yêu cầu hoàn tiền cho ${productName} (đơn #${orderId}). Nhân viên CSKH sẽ liên hệ xác nhận thông tin tài khoản và hoàn tiền trong 1–3 ngày làm việc sau khi nhận lại sản phẩm ạ.`
-              : `Chào quý khách, HP STORE đã duyệt yêu cầu bảo hành chính hãng cho ${productName} (đơn #${orderId}). Quý khách vui lòng gửi máy về chi nhánh HP STORE gần nhất để trung tâm bảo hành tiếp nhận và xử lý nhanh nhất ạ.`;
       }
 
+      const typeLabel =
+        type === "DOI_MOI"
+          ? "đổi mới 1 đổi 1"
+          : type === "HOAN_TIEN"
+            ? "hoàn tiền"
+            : "bảo hành chính hãng";
+
+      const rejectReply = matchedFault
+        ? `Chào quý khách, HP STORE rất tiếc chưa thể duyệt yêu cầu ${typeLabel} cho ${productName} (đơn #${orderId}) do tình trạng sản phẩm không thuộc phạm vi bảo hành/đổi trả miễn phí theo chính sách cửa hàng. Quý khách có thể mang máy đến chi nhánh HP STORE gần nhất để kỹ thuật viên hỗ trợ kiểm tra sửa chữa với chi phí ưu đãi ạ.`
+        : type === "DOI_MOI" && daysSinceOrder !== null && daysSinceOrder > 30
+          ? `Chào quý khách, đơn hàng #${orderId} (${productName}) đã quá thời hạn 30 ngày áp dụng chính sách 1 đổi 1 nên HP STORE xin phép từ chối yêu cầu đổi mới. Tuy nhiên sản phẩm vẫn còn hạn Bảo hành chính hãng 12 tháng — quý khách vui lòng tạo yêu cầu Bảo hành hoặc mang máy đến chi nhánh HP STORE để được hỗ trợ miễn phí ạ.`
+          : `Chào quý khách, sau khi kiểm tra thông tin đơn hàng #${orderId} (${productName}), HP STORE rất tiếc chưa thể chấp nhận yêu cầu ${typeLabel} theo chính sách hiện hành. Nếu cần kiểm tra kỹ thuật trực tiếp hoặc hỗ trợ thêm, quý khách vui lòng liên hệ Hotline 1800.6868 ạ.`;
+
+      const repliesByStatus = {
+        CHO_XU_LY: `Chào quý khách, HP STORE đã tiếp nhận yêu cầu ${typeLabel} cho ${productName} (đơn #${orderId}). Bộ phận CSKH đang kiểm tra thông tin đơn hàng và sẽ phản hồi kết quả thẩm định cho quý khách trong thời gian sớm nhất ạ.`,
+        DANG_XU_LY: `Chào quý khách, yêu cầu ${typeLabel} cho ${productName} (đơn #${orderId}) đang được kỹ thuật viên HP STORE kiểm tra và xử lý (lỗi ghi nhận: "${reason || "theo mô tả"}"). Chúng tôi sẽ cập nhật tiến độ cho quý khách trong vòng 24 giờ làm việc ạ.`,
+        DA_DUYET:
+          type === "DOI_MOI"
+            ? `Chào quý khách, HP STORE đã duyệt yêu cầu 1 đổi 1 cho ${productName} (đơn #${orderId}). Quý khách vui lòng mang sản phẩm kèm hộp/phụ kiện đến chi nhánh HP STORE gần nhất (CN1 TP.HCM hoặc CN2 Hà Nội) để được đổi mới ngay ạ.`
+            : type === "HOAN_TIEN"
+              ? `Chào quý khách, HP STORE đã duyệt yêu cầu hoàn tiền cho ${productName} (đơn #${orderId}). Nhân viên CSKH sẽ liên hệ xác nhận thông tin tài khoản và hoàn tiền trong 1–3 ngày làm việc sau khi nhận lại sản phẩm ạ.`
+              : `Chào quý khách, HP STORE đã duyệt yêu cầu bảo hành chính hãng cho ${productName} (đơn #${orderId}). Quý khách vui lòng gửi sản phẩm về chi nhánh HP STORE gần nhất để trung tâm bảo hành tiếp nhận và xử lý nhanh nhất ạ.`,
+        HOAN_TAT:
+          type === "DOI_MOI"
+            ? `Chào quý khách, HP STORE xác nhận đã hoàn tất quy trình 1 đổi 1 cho ${productName} (đơn #${orderId}). Cảm ơn quý khách đã tin tưởng HP STORE — chúc quý khách sử dụng sản phẩm mới thật hài lòng ạ!`
+            : type === "HOAN_TIEN"
+              ? `Chào quý khách, HP STORE xác nhận đã hoàn tất thủ tục hoàn tiền cho ${productName} (đơn #${orderId}). Rất xin lỗi vì sự bất tiện vừa qua và mong tiếp tục được phục vụ quý khách trong các đơn hàng tới ạ!`
+              : `Chào quý khách, quá trình bảo hành cho ${productName} (đơn #${orderId}) đã hoàn tất và sản phẩm hoạt động ổn định. Cảm ơn quý khách đã đồng hành cùng HP STORE ạ!`,
+        TU_CHOI: rejectReply,
+      };
+
+      const validStatuses = ["CHO_XU_LY", "DANG_XU_LY", "DA_DUYET", "HOAN_TAT", "TU_CHOI"];
+      const normalizedTarget = String(targetStatus || "").toUpperCase();
+      const effectiveStatus = validStatuses.includes(normalizedTarget)
+        ? normalizedTarget
+        : recommendedStatus;
+
+      const statusLabels = {
+        CHO_XU_LY: "Chờ xử lý (đã tiếp nhận)",
+        DANG_XU_LY: "Đang kiểm tra / xử lý kỹ thuật",
+        DA_DUYET: "Đã duyệt yêu cầu",
+        HOAN_TAT: "Hoàn tất (đã đổi mới / bảo hành xong / hoàn tiền xong)",
+        TU_CHOI: "Từ chối yêu cầu",
+      };
+
+      let suggestedReply = repliesByStatus[effectiveStatus] || repliesByStatus[recommendedStatus];
       let source = "smart-local";
+
       const gemPrompt = `Bạn là trợ lý CSKH chuyên nghiệp của cửa hàng công nghệ HP STORE.
 Thông tin phiếu yêu cầu:
-- Mã đơn: #${orderId} | Sản phẩm: ${productName} | Loại: ${type}
+- Mã đơn: #${orderId} | Sản phẩm: ${productName} | Loại: ${typeLabel}
 - Số ngày kể từ ngày mua: ${daysSinceOrder !== null ? `${daysSinceOrder} ngày` : "Không rõ"}
 - Lý do khách gửi: "${reason || "Không ghi rõ"}"
-- Kết luận chính sách nội bộ: ${decisionLabel} (${policyNotes.join(" ")})
+- Trạng thái nhân viên muốn phản hồi cho khách: "${statusLabels[effectiveStatus]}"
+- Ghi chú thẩm định chính sách: ${policyNotes.join(" ")}
 
-Hãy viết lại 1 câu phản hồi gửi khách hàng thật lịch sự, rõ ràng, chuyên nghiệp (2–3 câu tiếng Việt, tối đa 65 từ), KHÔNG bọc dấu ngoặc kép hay markdown, bám sát đúng quyết định "${decisionLabel}".`;
+Hãy viết 1 câu phản hồi gửi khách hàng thật lịch sự, rõ ràng, chuyên nghiệp (2–3 câu tiếng Việt, tối đa 65 từ), KHÔNG bọc dấu ngoặc kép hay markdown, đúng khớp 100% với trạng thái "${statusLabels[effectiveStatus]}".`;
 
       const gem = await callGeminiSimple(gemPrompt, 220);
       if (gem?.text) {
         suggestedReply = gem.text.replace(/^["']|["']$/g, "").trim();
+        repliesByStatus[effectiveStatus] = suggestedReply;
         source = `gemini:${gem.model}`;
       }
 
@@ -1020,11 +1058,13 @@ Hãy viết lại 1 câu phản hồi gửi khách hàng thật lịch sự, rõ
         success: true,
         data: {
           recommendedStatus,
+          effectiveStatus,
           decisionLabel,
           riskLevel,
           daysSinceOrder,
           policyCheck: policyNotes.join(" "),
           suggestedReply,
+          repliesByStatus,
           source,
         },
       });
