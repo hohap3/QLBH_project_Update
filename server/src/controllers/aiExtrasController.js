@@ -56,6 +56,246 @@ async function callGeminiSimple(promptText, maxOutputTokens = 600) {
   return null;
 }
 
+async function callGeminiVision(promptText, base64Data, mimeType = "image/jpeg", maxOutputTokens = 900) {
+  const apiKey = (process.env.GEMINI_API_KEY || "").trim();
+  if (!apiKey || !base64Data) return null;
+
+  const preferred = (process.env.GEMINI_MODEL || "").trim();
+  const candidates = [
+    preferred,
+    "gemini-2.5-flash",
+    "gemini-3.5-flash",
+    "gemini-2.0-flash",
+  ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
+
+  for (const model of candidates) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          contents: [
+            {
+              role: "user",
+              parts: [
+                { text: promptText },
+                {
+                  inline_data: {
+                    mime_type: mimeType,
+                    data: base64Data,
+                  },
+                },
+              ],
+            },
+          ],
+          generationConfig: { temperature: 0.15, maxOutputTokens },
+        }),
+      });
+      if (!response.ok) continue;
+      const data = await response.json();
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const text = parts
+        .filter((p) => !p.thought && typeof p.text === "string")
+        .map((p) => p.text)
+        .join("")
+        .trim();
+      if (text && text.length >= 10) return { text, model };
+    } catch {
+      // Thử model tiếp theo
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return null;
+}
+
+function detectBrandEcosystem(name = "") {
+  const n = normalizeVi(name);
+  if (/(iphone|ipad|macbook|airpods|earpods|apple|magsafe)/.test(n)) return "apple";
+  if (/(samsung|galaxy)/.test(n)) return "samsung";
+  if (/(dell|alienware)/.test(n)) return "dell";
+  if (/(asus|tuf|rog)/.test(n)) return "asus";
+  if (/(sony)/.test(n)) return "sony";
+  if (/(belkin|anker|ugreen|baseus)/.test(n)) return "universal";
+  return "other";
+}
+
+function isExclusiveAccessoryForOtherBrand(mainName, candName) {
+  const mainBrand = detectBrandEcosystem(mainName);
+  const cNorm = normalizeVi(candName);
+
+  // Phụ kiện độc quyền Apple (Ốp iPhone, Apple Watch, bao da iPad, MagSafe...) không gợi ý cho Samsung/Dell/Asus
+  const isAppleExclusive =
+    /(apple watch|magsafe|op lung iphone|op iphone|cuong luc iphone|bao da ipad|apple pencil)/.test(cNorm);
+  if (isAppleExclusive && mainBrand !== "apple") return true;
+
+  // Phụ kiện độc quyền Samsung (Ốp Samsung, Galaxy Watch/Buds, S-Pen...) không gợi ý cho Apple
+  const isSamsungExclusive =
+    /(op lung samsung|op samsung|cuong luc samsung|galaxy watch|galaxy buds|s-pen|spen)/.test(cNorm);
+  if (isSamsungExclusive && mainBrand !== "samsung") return true;
+
+  return false;
+}
+
+function scoreComboCandidate(mainProd, cand, coCount = 0) {
+  const mainCat = String(mainProd.madanhmuc || "").toLowerCase();
+  const candCat = String(cand.madanhmuc || "").toLowerCase();
+  const mainName = String(mainProd.tensp || "");
+  const candName = String(cand.tensp || "");
+  const cNorm = normalizeVi(candName);
+  const mainPrice = Number(mainProd.giaban || 0);
+  const candPrice = Number(cand.giaban || 0);
+  const mainBrand = detectBrandEcosystem(mainName);
+  const candBrand = detectBrandEcosystem(candName);
+
+  // Lớp 1: Chặn cứng xung đột hãng / sản phẩm không hợp lý
+  if (isExclusiveAccessoryForOtherBrand(mainName, candName)) return null;
+
+  const isMainCoreDevice = ["smartphone", "laptop", "tablet"].includes(mainCat);
+  const isCandCoreDevice = ["smartphone", "laptop", "tablet"].includes(candCat);
+
+  // Khi khách xem máy chính (điện thoại/laptop/tablet) -> không gợi ý máy chính khác làm phụ kiện mua kèm
+  if (isMainCoreDevice && isCandCoreDevice) return null;
+
+  // Khi khách xem phụ kiện giá nhỏ -> không gợi ý máy chính 20-40 triệu
+  if (!isMainCoreDevice && (isCandCoreDevice || candPrice > Math.max(mainPrice * 4, 15_000_000))) {
+    return null;
+  }
+
+  let score = 0;
+  let reason = "Phụ kiện tương thích cao";
+
+  // Lớp 2: Luật tương thích Danh mục & Hệ sinh thái
+  const isChargerOrCable = /(sac|charger|cap|cable|cu sac|pin du phong)/.test(cNorm);
+  const isCaseOrGlass = /(op lung|op |cuong luc|bao da|dan man|tui chong soc|balo)/.test(cNorm);
+  const isAudio = candCat === "headphone" || /(tai nghe|airpods|earpods|wh-1000|headphone|buds)/.test(cNorm);
+  const isWatch = candCat === "smartwatch" || /(watch|dong ho)/.test(cNorm);
+  const isMouseOrHub = /(chuot|mouse|ban phim|keyboard|hub|adapter)/.test(cNorm);
+
+  if (mainCat === "smartphone") {
+    if (isChargerOrCable) {
+      score += 55;
+      reason = mainBrand === "samsung"
+        ? "Sạc nhanh chuẩn PD/PPS tương thích Samsung"
+        : mainBrand === "apple"
+          ? "Sạc nhanh chuẩn PD cho iPhone"
+          : "Củ sạc nhanh tương thích điện thoại";
+    } else if (isCaseOrGlass) {
+      score += 52;
+      reason = "Bảo vệ máy toàn diện khi mua mới";
+    } else if (isAudio) {
+      score += 46;
+      reason = candBrand === mainBrand ? "Tai nghe đồng bộ hệ sinh thái" : "Tai nghe chất âm cao tương thích máy";
+    } else if (isWatch && candBrand === mainBrand) {
+      score += 36;
+      reason = "Đồng bộ hệ sinh thái cùng hãng";
+    } else if (candCat === "accessories") {
+      score += 34;
+    }
+  } else if (mainCat === "laptop") {
+    if (isAudio) {
+      score += 54;
+      reason = "Tai nghe chống ồn lý tưởng cho học tập & làm việc";
+    } else if (isMouseOrHub || isCaseOrGlass) {
+      score += 52;
+      reason = "Phụ kiện thiết yếu khi dùng Laptop";
+    } else if (isChargerOrCable) {
+      score += 46;
+      reason = "Củ sạc USB-C gọn nhẹ mang di chuyển";
+    } else if (candCat === "accessories") {
+      score += 35;
+    }
+  } else if (mainCat === "tablet") {
+    if (isChargerOrCable) {
+      score += 52;
+      reason = "Sạc nhanh chuẩn USB-C PD cho Tablet";
+    } else if (isAudio) {
+      score += 48;
+      reason = "Tai nghe giải trí & họp trực tuyến";
+    } else if (isCaseOrGlass) {
+      score += 50;
+      reason = "Bảo vệ màn hình & thân máy";
+    } else if (candCat === "accessories") {
+      score += 36;
+    }
+  } else {
+    // Khách đang xem SmartWatch / HeadPhone / Accessories -> gợi ý phụ kiện bổ trợ (sạc, tai nghe...)
+    if (isChargerOrCable && !/(sac|charger)/.test(normalizeVi(mainName))) {
+      score += 50;
+      reason = "Sạc đa cổng tiện lợi dùng chung nhiều thiết bị";
+    } else if (isAudio && !/(tai nghe|airpods|earpods|wh-1000)/.test(normalizeVi(mainName))) {
+      score += 44;
+      reason = "Phụ kiện âm thanh bổ trợ";
+    } else if (candCat === "accessories" || candCat === "headphone") {
+      score += 30;
+    }
+  }
+
+  // Cộng điểm đồng bộ hệ sinh thái (Apple <-> Apple, Universal <-> All)
+  if (mainBrand === candBrand && mainBrand !== "other") {
+    score += 14;
+    if (mainBrand === "apple" && isAudio) reason = "Đồng bộ hệ sinh thái Apple mượt mà";
+  } else if (candBrand === "universal") {
+    score += 8;
+  }
+
+  // Ưu tiên phụ kiện có giá hợp lý hơn so với máy chính (tăng tỷ lệ bấm mua kèm)
+  if (isMainCoreDevice && candPrice > 0 && candPrice <= mainPrice * 0.35) {
+    score += 10;
+  }
+
+  // Lớp 3: Cộng điểm Market Basket từ lịch sử mua chung thật trong chitiet_donhang
+  if (coCount > 0) {
+    score += Math.min(40, coCount * 15);
+    reason = `🔥 Khách thường mua cùng (${coCount} đơn)`;
+  }
+
+  if (score <= 0) return null;
+  return { score, reason };
+}
+
+function matchProductByText(rawText, catalog) {
+  const q = normalizeVi(rawText);
+  if (!q) return null;
+
+  // Mở rộng viết tắt phổ biến trên giấy viết tay tiếng Việt
+  const expanded = q
+    .replace(/\bip\s*(\d+)/g, "iphone $1")
+    .replace(/\bpm\b/g, "pro max")
+    .replace(/\bss\b/g, "samsung")
+    .replace(/\bs24u\b/g, "s24 ultra")
+    .replace(/\bmb\b/g, "macbook")
+    .replace(/\bap\b/g, "airpods")
+    .replace(/\baw\b/g, "apple watch")
+    .replace(/\bsac\b/g, "sac nhanh");
+
+  const tokens = expanded.split(" ").filter((t) => t.length >= 2);
+  let best = null;
+  let bestScore = 0;
+
+  for (const prod of catalog) {
+    const pNorm = normalizeVi(`${prod.masp} ${prod.tensp}`);
+    if (pNorm.includes(expanded) || expanded.includes(normalizeVi(prod.tensp))) {
+      return { prod, score: 100 };
+    }
+    let hits = 0;
+    for (const tk of tokens) {
+      if (pNorm.includes(tk)) hits += tk.length >= 4 ? 2 : 1;
+    }
+    const ratio = tokens.length > 0 ? hits / tokens.length : 0;
+    if (hits >= 2 && ratio > bestScore) {
+      bestScore = ratio;
+      best = prod;
+    }
+  }
+
+  return best ? { prod: best, score: Math.min(95, Math.round(bestScore * 60)) } : null;
+}
+
 // ─── PHÂN TÍCH ĐÁNH GIÁ NỘI BỘ (DỰ PHÒNG CHÍNH XÁC 100%) ───
 function buildLocalReviewSummary(productName, reviews) {
   const total = reviews.length;
@@ -1080,6 +1320,275 @@ Hãy viết 1 câu phản hồi gửi khách hàng thật lịch sự, rõ ràng
       });
     }
   },
+
+  // 6. [GET] /api/ai/combo-suggestions/:maSP (Công khai — Gợi ý Combo mua kèm 4 lớp)
+  getComboSuggestions: async (req, res) => {
+    try {
+      const maSP = String(req.params.maSP || "").trim();
+      const limit = Math.min(4, Math.max(1, parseInt(req.query.limit, 10) || 3));
+      if (!maSP) {
+        return res.status(400).json({ success: false, message: "Thiếu mã sản phẩm!" });
+      }
+
+      const pool = await poolPromise;
+      const [mainRes, allRes, coRes] = await Promise.all([
+        pool.query(
+          `SELECT sp.masp, sp.tensp, sp.giaban, sp.soluongton, sp.madanhmuc, sp.hinhanh
+           FROM sanpham sp WHERE sp.masp = $1 LIMIT 1`,
+          [maSP],
+        ),
+        pool.query(
+          `SELECT sp.masp, sp.tensp, sp.giaban, sp.soluongton, sp.madanhmuc, sp.hinhanh, dm.tendanhmuc
+           FROM sanpham sp
+           LEFT JOIN danhmuc dm ON dm.madanhmuc = sp.madanhmuc
+           WHERE sp.masp <> $1
+             AND COALESCE(sp.soluongton, 0) > 0
+             AND COALESCE(sp.giaban, 0) >= 10000
+             AND LOWER(COALESCE(sp.tensp, '')) NOT LIKE '%test%'`,
+          [maSP],
+        ),
+        pool
+          .query(
+            `SELECT c2.masp, COUNT(DISTINCT c2.madonhang)::int AS co_count
+             FROM chitiet_donhang c1
+             JOIN chitiet_donhang c2
+               ON c1.madonhang = c2.madonhang AND c1.masp <> c2.masp
+             JOIN donhang dh ON dh.madonhang = c1.madonhang
+             WHERE c1.masp = $1
+               AND dh.trangthai NOT IN ('Đã hủy', 'Hủy', 'DA_HUY')
+             GROUP BY c2.masp`,
+            [maSP],
+          )
+          .catch(() => ({ rows: [] })),
+      ]);
+
+      const mainProd = mainRes.rows?.[0];
+      if (!mainProd) {
+        return res.status(200).json({ success: true, discountPercent: 5, items: [] });
+      }
+
+      const coMap = new Map();
+      (coRes.rows || []).forEach((r) => coMap.set(r.masp, Number(r.co_count || 0)));
+
+      const discountPercent = 5;
+      const ranked = [];
+      for (const cand of allRes.rows || []) {
+        const resScore = scoreComboCandidate(mainProd, cand, coMap.get(cand.masp) || 0);
+        if (!resScore) continue;
+        const origPrice = Number(cand.giaban || 0);
+        const comboPrice = Math.round(origPrice * (1 - discountPercent / 100));
+        ranked.push({
+          masp: cand.masp,
+          tensp: cand.tensp,
+          madanhmuc: cand.madanhmuc,
+          tendanhmuc: cand.tendanhmuc || cand.madanhmuc,
+          hinhanh: cand.hinhanh || "",
+          soluongton: Number(cand.soluongton || 0),
+          giaban: origPrice,
+          comboPrice,
+          savedAmount: Math.max(0, origPrice - comboPrice),
+          comboReason: resScore.reason,
+          score: resScore.score,
+        });
+      }
+
+      ranked.sort((a, b) => b.score - a.score || a.giaban - b.giaban);
+      return res.status(200).json({
+        success: true,
+        mainProduct: {
+          masp: mainProd.masp,
+          tensp: mainProd.tensp,
+          giaban: Number(mainProd.giaban || 0),
+        },
+        discountPercent,
+        items: ranked.slice(0, limit),
+      });
+    } catch (error) {
+      console.error("COMBO SUGGESTIONS ERROR:", error);
+      return res.status(200).json({ success: true, discountPercent: 5, items: [] });
+    }
+  },
+
+  // 7. [POST] /api/ai/scan-order (Admin / Manager / Employee / Staff — AI Vision đọc đơn viết tay)
+  scanHandwrittenOrder: async (req, res) => {
+    try {
+      const { imageBase64, mimeType, maKho } = req.body || {};
+      const rawImg = String(imageBase64 || "").trim();
+      if (!rawImg) {
+        return res.status(400).json({
+          success: false,
+          message: "Vui lòng tải lên hoặc chụp ảnh tờ đơn viết tay!",
+        });
+      }
+
+      // Tách prefix data:image/...;base64, nếu có
+      let cleanBase64 = rawImg;
+      let resolvedMime = String(mimeType || "image/jpeg").trim();
+      const dataUrlMatch = rawImg.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+      if (dataUrlMatch) {
+        resolvedMime = dataUrlMatch[1];
+        cleanBase64 = dataUrlMatch[2];
+      }
+
+      const pool = await poolPromise;
+      const targetKho = String(maKho || "KHO_TONG").trim();
+      const prodRes = await pool.query(
+        `SELECT sp.masp, sp.tensp, sp.giaban,
+                COALESCE(tk.soluongton, sp.soluongton, 0)::int AS tonkho
+         FROM sanpham sp
+         LEFT JOIN tonkho tk ON tk.masp = sp.masp AND tk.makho = $1
+         WHERE COALESCE(sp.giaban, 0) >= 10000
+           AND LOWER(COALESCE(sp.tensp, '')) NOT LIKE '%test%'
+         ORDER BY sp.tensp ASC`,
+        [targetKho],
+      );
+
+      const catalog = (prodRes.rows || []).map((p) => ({
+        masp: p.masp,
+        tensp: p.tensp,
+        giaban: Number(p.giaban || 0),
+        tonkho: Number(p.tonkho || 0),
+      }));
+
+      const catalogText = catalog
+        .map((p) => `- ${p.masp} | ${p.tensp} | Giá: ${p.giaban}đ | Tồn: ${p.tonkho}`)
+        .join("\n");
+
+      const visionPrompt = `Bạn là hệ thống OCR & trích xuất đơn hàng thông minh cho cửa hàng công nghệ HP STORE.
+Hãy đọc kỹ nội dung trong ảnh (có thể là tờ đơn viết tay, giấy ghi chú hoặc phiếu đặt hàng in).
+
+DANH MỤC SẢN PHẨM THẬT TRONG KHO HP STORE:
+${catalogText}
+
+Yêu cầu bắt buộc:
+1. Trích xuất thông tin khách hàng (nếu có trong ảnh): tên, số điện thoại, địa chỉ, ghi chú.
+2. Trích xuất từng dòng sản phẩm và số lượng. Nếu tên trên giấy viết tắt (VD: "ip15 pm", "sac belkin", "tai nghe apple", "s24u", "mb m3"), hãy ánh xạ sang đúng mã "maSP" trong danh mục ở trên!
+3. Nếu một dòng sản phẩm không khớp sản phẩm nào trong kho, để "maSP": "" và giữ nguyên "rawText".
+4. Nếu ảnh KHÔNG PHẢI đơn hàng / danh sách mua hàng, đặt "isOrderImage": false.
+
+CHỈ trả về JSON thuần (KHÔNG bọc markdown \`\`\`), đúng cấu trúc sau:
+{
+  "isOrderImage": true,
+  "customer": {
+    "name": "",
+    "phone": "",
+    "address": "",
+    "note": ""
+  },
+  "items": [
+    { "rawText": "tên ghi trên giấy", "maSP": "mã khớp trong kho hoặc rỗng", "soLuong": 1 }
+  ]
+}`;
+
+      const gem = await callGeminiVision(visionPrompt, cleanBase64, resolvedMime, 900);
+      if (!gem?.text) {
+        return res.status(503).json({
+          success: false,
+          message:
+            "Không thể kết nối dịch vụ AI Vision lúc này. Bạn vẫn có thể nhập nhanh đơn hàng thủ công trên form!",
+          catalog,
+        });
+      }
+
+      let parsed = null;
+      try {
+        const cleaned = gem.text
+          .replace(/^```json\s*/i, "")
+          .replace(/^```\s*/i, "")
+          .replace(/```$/i, "")
+          .trim();
+        parsed = JSON.parse(cleaned);
+      } catch {
+        return res.status(422).json({
+          success: false,
+          message: "AI chưa đọc rõ bố cục ảnh này. Vui lòng chụp rõ nét hơn hoặc viết theo mẫu gợi ý!",
+          catalog,
+        });
+      }
+
+      if (parsed?.isOrderImage === false) {
+        return res.status(200).json({
+          success: true,
+          data: {
+            isOrderImage: false,
+            message: "Ảnh tải lên không chứa thông tin đơn hàng hoặc danh sách sản phẩm.",
+            customer: { name: "", phone: "", address: "", note: "" },
+            items: [],
+            catalog,
+            source: `gemini:${gem.model}`,
+          },
+        });
+      }
+
+      const catalogMap = new Map(catalog.map((p) => [p.masp, p]));
+      const rawItems = Array.isArray(parsed?.items) ? parsed.items : [];
+      const normalizedItems = [];
+
+      for (const it of rawItems) {
+        const rawText = String(it?.rawText || "").trim();
+        const qty = Math.max(1, parseInt(it?.soLuong, 10) || 1);
+        let matchedProd = it?.maSP ? catalogMap.get(String(it.maSP).trim()) : null;
+
+        // Dự phòng: khớp mờ phía server nếu Gemini bỏ trống maSP
+        if (!matchedProd && rawText) {
+          const fuzzy = matchProductByText(rawText, catalog);
+          if (fuzzy?.prod) matchedProd = fuzzy.prod;
+        }
+
+        if (matchedProd) {
+          normalizedItems.push({
+            rawText: rawText || matchedProd.tensp,
+            maSP: matchedProd.masp,
+            tenSP: matchedProd.tensp,
+            giaBan: matchedProd.giaban,
+            tonKho: matchedProd.tonkho,
+            soLuong: qty,
+            matched: true,
+          });
+        } else if (rawText) {
+          normalizedItems.push({
+            rawText,
+            maSP: "",
+            tenSP: "",
+            giaBan: 0,
+            tonKho: 0,
+            soLuong: qty,
+            matched: false,
+          });
+        }
+      }
+
+      return res.status(200).json({
+        success: true,
+        data: {
+          isOrderImage: true,
+          customer: {
+            name: String(parsed?.customer?.name || "").trim(),
+            phone: String(parsed?.customer?.phone || "").trim(),
+            address: String(parsed?.customer?.address || "").trim(),
+            note: String(parsed?.customer?.note || "").trim(),
+          },
+          items: normalizedItems,
+          catalog,
+          source: `gemini:${gem.model}`,
+        },
+      });
+    } catch (error) {
+      console.error("AI SCAN ORDER ERROR:", error);
+      return res.status(500).json({
+        success: false,
+        message: "Lỗi hệ thống khi quét ảnh đơn hàng bằng AI!",
+      });
+    }
+  },
+};
+
+// Export helper nội bộ phục vụ kiểm thử đơn vị
+aiExtrasController._helpers = {
+  scoreComboCandidate,
+  matchProductByText,
+  detectBrandEcosystem,
+  isExclusiveAccessoryForOtherBrand,
 };
 
 module.exports = aiExtrasController;

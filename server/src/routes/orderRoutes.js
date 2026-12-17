@@ -22,6 +22,14 @@ router.put(
   orderController.updateBulkStatus,
 );
 
+// Tạo đơn hàng từ AI Scan ảnh đơn viết tay (Admin / Manager / Employee / Staff)
+router.post(
+  "/from-scan",
+  verifyToken,
+  authorizeRoles("Admin", "Manager", "Employee", "Staff"),
+  orderController.createOrderFromScan,
+);
+
 // 2. Xem chi tiết một đơn hàng (Cần đăng nhập - Manager, Employee hoặc chính Customer sở hữu đơn đó)
 // Lưu ý: Logic kiểm tra đúng chủ sở hữu đơn (Customer) sẽ do `orderController.getOrderById` xử lý bên trong.
 router.get(

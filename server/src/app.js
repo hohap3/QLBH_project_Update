@@ -94,7 +94,7 @@ const aiLimiter = rateLimit({
 
 // Middleware (Phải đặt TRƯỚC Routes)
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "10mb" }));
 app.use("/api", apiLimiter);
 app.use("/api/auth/login", loginLimiter);
 app.use(

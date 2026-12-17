@@ -1,6 +1,7 @@
 const Order = require("../models/oderModel");
+const checkoutModel = require("../models/checkoutModel");
 const AuditLogModel = require("../models/auditLogModel");
-const { sendOrderStatusEmail } = require("../utils/orderEmailHelper");
+const { sendOrderStatusEmail, sendOrderCreatedEmail } = require("../utils/orderEmailHelper");
 
 const orderController = {
   // 1. API lấy danh sách đơn hàng kèm theo phân trang (Admin/Staff)
@@ -250,6 +251,96 @@ const orderController = {
         success: false,
         message: "Lỗi hệ thống khi cập nhật trạng thái đơn hàng loạt.",
         error: err.message,
+      });
+    }
+  },
+
+  // Tạo đơn hàng từ kết quả AI Scan ảnh đơn viết tay (Admin / Manager / Employee / Staff)
+  createOrderFromScan: async (req, res) => {
+    try {
+      const {
+        MaKho,
+        NguoiNhan,
+        SDTNguoiNhan,
+        DiaChi,
+        PhuongThucThanhToan,
+        GhiChu,
+        ChiTiet,
+      } = req.body || {};
+
+      if (!NguoiNhan || !String(NguoiNhan).trim()) {
+        return res.status(400).json({ success: false, message: "Vui lòng nhập họ tên người nhận!" });
+      }
+      if (!SDTNguoiNhan || !String(SDTNguoiNhan).trim()) {
+        return res.status(400).json({ success: false, message: "Vui lòng nhập số điện thoại người nhận!" });
+      }
+      if (!DiaChi || !String(DiaChi).trim()) {
+        return res.status(400).json({ success: false, message: "Vui lòng nhập địa chỉ giao hàng!" });
+      }
+      if (!Array.isArray(ChiTiet) || ChiTiet.length === 0) {
+        return res.status(400).json({ success: false, message: "Đơn hàng phải có ít nhất 1 sản phẩm hợp lệ!" });
+      }
+
+      const staffId = String(req.user?.id || req.user?.mand || req.user?.MaND || "ADMIN").trim();
+      const rawNote = String(GhiChu || "").trim();
+      const fullNote = rawNote
+        ? (rawNote.includes("AI Scan") ? rawNote : `[AI Scan đơn viết tay] ${rawNote}`)
+        : "[AI Scan đơn viết tay]";
+
+      const cleanPayload = {
+        MaNguoiDung: staffId,
+        MaKho: MaKho ? String(MaKho).trim() : "KHO_TONG",
+        MaChiNhanh:
+          MaKho === "KHO_CN1" ? "CN_1" : MaKho === "KHO_CN2" ? "CN_2" : "CN_CHINH",
+        NguoiNhan: String(NguoiNhan).trim(),
+        SDTNguoiNhan: String(SDTNguoiNhan).trim(),
+        DiaChi: String(DiaChi).trim(),
+        PhuongThucThanhToan: String(PhuongThucThanhToan || "COD").trim(),
+        PhiVanChuyen: 0,
+        GhiChu: fullNote,
+        PointsToDeduct: 0,
+        TongGiamGia: 0,
+        MaVoucher: null,
+        ChiTiet: ChiTiet.map((item) => ({
+          MaSP: String(item.MaSP || item.masp || "").trim(),
+          SoLuong: Math.max(1, parseInt(item.SoLuong || item.soluong, 10) || 1),
+          GiaBan: Math.max(0, parseFloat(item.GiaBan || item.giaban) || 0),
+          GiamGia: Math.max(0, parseFloat(item.GiamGia || item.giamgia) || 0),
+        })).filter((x) => x.MaSP),
+      };
+
+      if (cleanPayload.ChiTiet.length === 0) {
+        return res.status(400).json({ success: false, message: "Không có mã sản phẩm hợp lệ để tạo đơn!" });
+      }
+
+      const result = await checkoutModel.saveCheckoutTransaction(cleanPayload);
+      const createdOrderId = result.maDonHang || result.MaDonHang;
+
+      void sendOrderCreatedEmail(createdOrderId);
+      void AuditLogModel.logAction({
+        req,
+        phanHe: "DON_HANG",
+        hanhDong: "TAO_DON_AI_SCAN",
+        doiTuong: createdOrderId,
+        moTa: `Tạo đơn hàng ${createdOrderId} từ ảnh đơn viết tay (AI Scan) cho khách ${cleanPayload.NguoiNhan} (${cleanPayload.SDTNguoiNhan}) · ${cleanPayload.ChiTiet.length} mặt hàng · Kho ${cleanPayload.MaKho}.`,
+      });
+
+      return res.status(201).json({
+        success: true,
+        message: `Đã tạo đơn hàng #${createdOrderId} thành công từ AI Scan!`,
+        maDonHang: createdOrderId,
+        tongTien: result.tongTien,
+        makho: result.makho,
+      });
+    } catch (err) {
+      console.error("❌ LỖI TẠO ĐƠN TỪ AI SCAN:", err);
+      const statusCode = err.statusCode || 500;
+      return res.status(statusCode).json({
+        success: false,
+        message:
+          statusCode === 400
+            ? err.message
+            : err.message || "Lỗi hệ thống khi lưu đơn hàng từ AI Scan!",
       });
     }
   },

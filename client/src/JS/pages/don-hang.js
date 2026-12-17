@@ -6,6 +6,7 @@ import { saveAs } from "file-saver";
 import { BASE_URL } from "/src/JS/common/header";
 import { renderAdminPagination } from "/src/JS/common/pagination";
 import { toastSuccess } from "/src/JS/common/notify";
+import { initAiOrderScanner } from "/src/JS/common/aiOrderScanner";
 
 document.addEventListener("DOMContentLoaded", () => {
   initOrderManager();
@@ -763,5 +764,6 @@ export async function initOrderManager() {
     }
   };
 
+  initAiOrderScanner(() => fetchOrders(1));
   fetchOrders(1);
 }

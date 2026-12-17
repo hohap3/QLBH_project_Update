@@ -34,5 +34,12 @@ router.post(
   authorizeRoles("Admin", "Manager", "Employee", "Staff"),
   aiExtrasController.rmaAssist,
 );
+router.get("/combo-suggestions/:maSP", aiExtrasController.getComboSuggestions);
+router.post(
+  "/scan-order",
+  verifyToken,
+  authorizeRoles("Admin", "Manager", "Employee", "Staff"),
+  aiExtrasController.scanHandwrittenOrder,
+);
 
 module.exports = router;

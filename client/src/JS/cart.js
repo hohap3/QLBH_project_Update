@@ -7,6 +7,7 @@ import {
   syncUpdateCartItemQty,
   syncRemoveCartItem,
 } from "/src/JS/common/cartSync";
+import { initCartComboSuggestions } from "/src/JS/common/smartCombo";
 
 const DEFAULT_IMAGE = "/img/default.jpg";
 
@@ -235,6 +236,7 @@ function renderCartPage() {
 
   renderDiscountSection();
   calculateDiscount();
+  void initCartComboSuggestions(cart, () => renderCartPage());
 }
 
 // 🟢 HÀM XỬ LÝ KHI TÍCH/BỎ TÍCH MỘT SẢN PHẨM LẺ

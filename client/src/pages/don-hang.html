@@ -8,20 +8,22 @@
         Đang quản lý <span id="orderCount" class="fw-bold text-dark">0</span> đơn hàng trên toàn hệ thống
       </span>
     </div>
-    <button class="btn btn-export">
-      <i class="fa-solid fa-file-excel me-1"></i> Xuất Excel
-    </button>
+    <div class="d-flex flex-wrap gap-2">
+      <button type="button" class="btn btn-primary btn-sm px-3 py-2 fw-semibold shadow-sm rounded-3"
+        id="btnOpenAiScanOrder">
+        <i class="fa-solid fa-camera me-1"></i> AI Scan đơn viết tay
+      </button>
+      <button class="btn btn-export">
+        <i class="fa-solid fa-file-excel me-1"></i> Xuất Excel
+      </button>
+    </div>
   </div>
 
   <!-- Toolbar: Search & Filter (Được tối ưu độ cao và khoảng trắng) -->
   <div class="toolbar mb-3 p-2 p-md-3">
     <div class="search-wrapper">
       <i class="fa-solid fa-magnifying-glass"></i>
-      <input
-        type="text"
-        class="search-input"
-        placeholder="Tìm kiếm theo mã đơn, họ tên hoặc email khách hàng..."
-      />
+      <input type="text" class="search-input" placeholder="Tìm kiếm theo mã đơn, họ tên hoặc email khách hàng..." />
     </div>
     <select class="filter-select">
       <option value="Tất cả" selected>Tất cả trạng thái</option>
@@ -36,51 +38,58 @@
   </div>
 
   <!-- Thanh Tab lọc trạng thái nhanh (đồng bộ 2 chiều với dropdown) -->
-  <div
-    id="orderStatusTabs"
-    class="d-flex flex-nowrap overflow-auto gap-2 mb-3 pb-1"
-    style="scrollbar-width: none;"
-  >
-    <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold flex-shrink-0 order-status-tab active" data-status="Tất cả">
+  <div id="orderStatusTabs" class="d-flex flex-nowrap overflow-auto gap-2 mb-3 pb-1" style="scrollbar-width: none;">
+    <button type="button"
+      class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold flex-shrink-0 order-status-tab active"
+      data-status="Tất cả">
       Tất cả
     </button>
-    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold flex-shrink-0 order-status-tab" data-status="Chờ xử lý">
+    <button type="button"
+      class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold flex-shrink-0 order-status-tab"
+      data-status="Chờ xử lý">
       <i class="fa-regular fa-clock me-1"></i>Chờ xử lý
     </button>
-    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold flex-shrink-0 order-status-tab" data-status="Chờ xác nhận">
+    <button type="button"
+      class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold flex-shrink-0 order-status-tab"
+      data-status="Chờ xác nhận">
       Chờ xác nhận
     </button>
-    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold flex-shrink-0 order-status-tab" data-status="Đang xử lý">
+    <button type="button"
+      class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold flex-shrink-0 order-status-tab"
+      data-status="Đang xử lý">
       <i class="fa-solid fa-arrows-rotate me-1"></i>Đang xử lý
     </button>
-    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold flex-shrink-0 order-status-tab" data-status="Đang giao">
+    <button type="button"
+      class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold flex-shrink-0 order-status-tab"
+      data-status="Đang giao">
       <i class="fa-solid fa-truck-fast me-1"></i>Đang giao
     </button>
-    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold flex-shrink-0 order-status-tab" data-status="Đã giao">
+    <button type="button"
+      class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold flex-shrink-0 order-status-tab"
+      data-status="Đã giao">
       <i class="fa-solid fa-box-open me-1"></i>Đã giao
     </button>
-    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold flex-shrink-0 order-status-tab" data-status="Thành công">
+    <button type="button"
+      class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold flex-shrink-0 order-status-tab"
+      data-status="Thành công">
       <i class="fa-solid fa-circle-check me-1"></i>Thành công
     </button>
-    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold flex-shrink-0 order-status-tab" data-status="Đã hủy">
+    <button type="button"
+      class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold flex-shrink-0 order-status-tab"
+      data-status="Đã hủy">
       <i class="fa-solid fa-ban me-1"></i>Đã hủy
     </button>
   </div>
 
-  <div
-    id="bulkActionContainer"
+  <div id="bulkActionContainer"
     class="alert alert-primary d-none d-flex align-items-center justify-content-between p-3 mb-3 border-0 shadow-sm"
-    style="border-radius: 12px; background: #e0f2fe;"
-  >
+    style="border-radius: 12px; background: #e0f2fe;">
     <div class="text-dark small">
       <i class="fa-solid fa-circle-info text-primary me-2"></i>
       Đang chọn: <b class="selected-count text-danger">0</b> đơn hàng khả dụng trên trang này.
     </div>
     <div>
-      <button
-        id="btnBulkApprove"
-        class="btn btn-success btn-sm fw-bold me-2 px-3 rounded-pill"
-      >
+      <button id="btnBulkApprove" class="btn btn-success btn-sm fw-bold me-2 px-3 rounded-pill">
         <i class="fa-solid fa-check me-1"></i> Duyệt hàng loạt
       </button>
       <button id="btnBulkCancel" class="btn btn-outline-danger btn-sm px-3 rounded-pill bg-white">
@@ -96,12 +105,8 @@
         <thead class="bg-light">
           <tr>
             <th width="45" class="text-center py-3">
-              <input
-                type="checkbox"
-                class="form-check-input"
-                id="checkAllOrders"
-                title="Chọn tất cả đơn hàng khả dụng"
-              />
+              <input type="checkbox" class="form-check-input" id="checkAllOrders"
+                title="Chọn tất cả đơn hàng khả dụng" />
             </th>
             <th class="py-3">Mã đơn hàng</th>
             <th class="py-3">Khách hàng</th>
@@ -114,39 +119,26 @@
         </thead>
         <tbody id="orderTableBody"></tbody>
       </table>
-      <div
-        id="paginationContainer"
-        class="d-flex justify-content-center py-3 border-top bg-white"
-      ></div>
+      <div id="paginationContainer" class="d-flex justify-content-center py-3 border-top bg-white"></div>
     </div>
   </div>
 </div>
 
 <!-- Modal Chi tiết Đơn hàng: Thiết kế mới Tươi Sáng & Tối ưu khoảng trắng (Hình 4) -->
-<div
-  class="modal fade"
-  id="orderDetailModal"
-  tabindex="-1"
-  aria-labelledby="orderDetailModalLabel"
-  aria-hidden="true"
->
+<div class="modal fade" id="orderDetailModal" tabindex="-1" aria-labelledby="orderDetailModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
       <!-- Modal Header Tươi Sáng -->
       <div class="modal-header bg-white border-bottom py-3 px-4">
         <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2" id="orderDetailModalLabel">
-          <span class="badge bg-danger rounded-circle p-2 d-inline-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
+          <span class="badge bg-danger rounded-circle p-2 d-inline-flex align-items-center justify-content-center"
+            style="width: 32px; height: 32px;">
             <i class="fa-solid fa-receipt text-white"></i>
           </span>
           <span>Chi tiết đơn hàng:</span>
           <span id="modalMaDonHang" class="text-danger fw-bolder">---</span>
         </h5>
-        <button
-          type="button"
-          class="btn-close"
-          data-bs-dismiss="modal"
-          aria-label="Close"
-        ></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
 
       <!-- Modal Body -->
@@ -159,11 +151,17 @@
                 <i class="fa-solid fa-user-check"></i> Thông tin người nhận
               </h6>
               <div class="small lh-lg">
-                <div class="d-flex justify-content-between"><span class="text-muted">Họ và tên:</span> <span class="fw-bold text-dark" id="modalKhachHang">---</span></div>
-                <div class="d-flex justify-content-between"><span class="text-muted">Số điện thoại:</span> <span class="fw-semibold text-dark" id="modalSDT">---</span></div>
-                <div class="d-flex justify-content-between"><span class="text-muted">Email:</span> <span class="text-dark" id="modalEmail">---</span></div>
-                <div class="d-flex justify-content-between"><span class="text-muted">Địa chỉ nhận:</span> <span class="text-dark text-end ms-2 fw-medium" id="modalDiaChi">---</span></div>
-                <div class="d-flex justify-content-between mt-2 pt-2 border-top"><span class="text-muted">Tài khoản đặt:</span> <span id="modalTenDangNhap" class="badge bg-light text-secondary rounded-pill border">---</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Họ và tên:</span> <span
+                    class="fw-bold text-dark" id="modalKhachHang">---</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Số điện thoại:</span> <span
+                    class="fw-semibold text-dark" id="modalSDT">---</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Email:</span> <span
+                    class="text-dark" id="modalEmail">---</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Địa chỉ nhận:</span> <span
+                    class="text-dark text-end ms-2 fw-medium" id="modalDiaChi">---</span></div>
+                <div class="d-flex justify-content-between mt-2 pt-2 border-top"><span class="text-muted">Tài khoản
+                    đặt:</span> <span id="modalTenDangNhap"
+                    class="badge bg-light text-secondary rounded-pill border">---</span></div>
               </div>
             </div>
           </div>
@@ -175,10 +173,15 @@
                 <i class="fa-solid fa-bag-shopping"></i> Thông tin thanh toán
               </h6>
               <div class="small lh-lg">
-                <div class="d-flex justify-content-between"><span class="text-muted">Ngày đặt hàng:</span> <span class="fw-semibold text-dark" id="modalNgayDat">---</span></div>
-                <div class="d-flex justify-content-between align-items-center"><span class="text-muted">Trạng thái hiện tại:</span> <span id="modalTrangThai" class="badge rounded-pill px-3 py-1">---</span></div>
-                <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top"><span class="text-muted fw-bold">Tổng tiền thanh toán:</span> <span id="modalTongTien" class="text-danger fw-bolder fs-5">0đ</span></div>
-                <div class="d-flex justify-content-between mt-1"><span class="text-muted">Ghi chú từ khách:</span> <em id="modalGhiChu" class="text-muted text-end ms-2">Không có</em></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Ngày đặt hàng:</span> <span
+                    class="fw-semibold text-dark" id="modalNgayDat">---</span></div>
+                <div class="d-flex justify-content-between align-items-center"><span class="text-muted">Trạng thái hiện
+                    tại:</span> <span id="modalTrangThai" class="badge rounded-pill px-3 py-1">---</span></div>
+                <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top"><span
+                    class="text-muted fw-bold">Tổng tiền thanh toán:</span> <span id="modalTongTien"
+                    class="text-danger fw-bolder fs-5">0đ</span></div>
+                <div class="d-flex justify-content-between mt-1"><span class="text-muted">Ghi chú từ khách:</span> <em
+                    id="modalGhiChu" class="text-muted text-end ms-2">Không có</em></div>
               </div>
             </div>
           </div>
@@ -193,7 +196,8 @@
           </div>
           <div class="table-responsive mb-0">
             <table class="table table-hover align-middle mb-0" style="font-size: 13.5px;">
-              <thead style="background: #f1f5f9; color: #475569; font-size: 12px; font-weight: 700; text-transform: uppercase;">
+              <thead
+                style="background: #f1f5f9; color: #475569; font-size: 12px; font-weight: 700; text-transform: uppercase;">
                 <tr>
                   <th class="ps-3 py-2">Mã sản phẩm</th>
                   <th class="text-center py-2">Số lượng</th>
@@ -211,13 +215,177 @@
       <!-- Modal Footer -->
       <div class="modal-footer bg-white border-top py-3 px-4 d-flex justify-content-between">
         <div id="modalActionButtons"></div>
-        <button
-          type="button"
-          class="btn btn-light border px-4 py-2 rounded-pill fw-semibold text-secondary"
-          data-bs-dismiss="modal"
-        >
+        <button type="button" class="btn btn-light border px-4 py-2 rounded-pill fw-semibold text-secondary"
+          data-bs-dismiss="modal">
           <i class="fa-solid fa-xmark me-1"></i> Đóng
         </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal AI Scan Ảnh Đơn Viết Tay -> Tạo Đơn Hàng -->
+<div class="modal fade" id="aiScanOrderModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+      <div class="modal-header border-bottom py-3 px-4"
+        style="background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); color: #ffffff;">
+        <div>
+          <h5 class="modal-title fw-bold mb-0 d-flex align-items-center gap-2">
+            <i class="fa-solid fa-wand-magic-sparkles text-info"></i>
+            <span>AI Scan Ảnh Đơn Viết Tay &amp; Tạo Đơn Hàng</span>
+            <span class="badge rounded-pill bg-info text-dark" style="font-size: 11px;">Gemini Vision</span>
+          </h5>
+          <small class="text-white-50">Chụp hoặc tải ảnh tờ đơn ghi tay · AI tự nhận diện khách hàng &amp; khớp sản phẩm
+            thật trong kho</small>
+        </div>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+
+      <div class="modal-body p-4 bg-light">
+        <div id="aiScanStatusBanner" class="d-none"></div>
+
+        <div class="row g-4">
+          <!-- Cột Trái: Upload / Chụp ảnh & Cấu hình -->
+          <div class="col-lg-5">
+            <div class="bg-white rounded-4 border p-3 shadow-sm h-100 d-flex flex-column gap-3">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span class="fw-bold text-dark small text-uppercase">
+                  <i class="fa-solid fa-image text-primary me-1"></i>1. Ảnh tờ đơn viết tay
+                </span>
+                <div class="d-flex gap-1">
+                  <button type="button" class="btn btn-sm btn-outline-secondary rounded-3" id="btnPrintOrderTemplate"
+                    title="In phiếu ghi đơn mẫu khổ A5">
+                    <i class="fa-solid fa-print me-1"></i>In mẫu A5
+                  </button>
+                  <button type="button" class="btn btn-sm btn-outline-primary rounded-3" id="btnUseSampleSlip"
+                    title="Tải ảnh đơn viết tay mẫu để test nhanh">
+                    <i class="fa-solid fa-file-pen me-1"></i>Ảnh mẫu test
+                  </button>
+                </div>
+              </div>
+
+              <!-- Khung xem trước ảnh -->
+              <label for="aiScanFileInput"
+                class="border border-2 border-dashed rounded-3 p-3 text-center bg-light position-relative d-flex flex-column align-items-center justify-content-center"
+                style="min-height: 220px; cursor: pointer;">
+                <div id="aiScanPlaceholder" class="text-muted">
+                  <i class="fa-solid fa-cloud-arrow-up fs-2 text-primary mb-2 d-block"></i>
+                  <div class="fw-semibold text-dark small">Bấm để chọn ảnh hoặc chụp từ Camera</div>
+                  <div style="font-size: 11.5px;">Hỗ trợ JPG, PNG, WEBP · Tự động nén tối ưu tốc độ</div>
+                </div>
+                <img id="aiScanPreviewImg" class="img-fluid rounded-2 d-none"
+                  style="max-height: 280px; object-fit: contain;" alt="Ảnh đơn viết tay" />
+                <input type="file" id="aiScanFileInput" accept="image/*" capture="environment" class="d-none" />
+              </label>
+
+              <button type="button" class="btn btn-primary w-100 fw-bold py-2 rounded-3 shadow-sm" id="btnRunAiScan"
+                disabled>
+                <i class="fa-solid fa-wand-magic-sparkles me-2"></i>AI Quét ảnh đơn ngay
+              </button>
+
+              <!-- Chọn Chi nhánh & Thanh toán -->
+              <div class="row g-2">
+                <div class="col-6">
+                  <label class="form-label small fw-semibold mb-1">Chi nhánh xuất kho</label>
+                  <select id="aiScanBranch" class="form-select form-select-sm">
+                    <option value="KHO_TONG">Kho Tổng Trung Tâm</option>
+                    <option value="KHO_CN1">CN1 TP. Hồ Chí Minh</option>
+                    <option value="KHO_CN2">CN2 Hà Nội</option>
+                  </select>
+                </div>
+                <div class="col-6">
+                  <label class="form-label small fw-semibold mb-1">Thanh toán</label>
+                  <select id="aiScanPayment" class="form-select form-select-sm">
+                    <option value="COD">Tiền mặt (COD)</option>
+                    <option value="QR">Chuyển khoản QR</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Hướng dẫn bố cục viết đơn chuẩn -->
+              <div class="p-2 px-3 rounded-3 border bg-primary-subtle bg-opacity-10" style="font-size: 11.5px;">
+                <div class="fw-bold text-primary mb-1"><i class="fa-solid fa-lightbulb me-1"></i>Bố cục viết tay giúp AI
+                  đọc chuẩn 99%:</div>
+                <div class="text-secondary lh-sm">
+                  Khách hàng: Nguyễn Văn A · SĐT: 0912345678<br />
+                  Địa chỉ: 120 Nguyễn Thái Học, Q.1, TP.HCM<br />
+                  - iPhone 15 Pro Max x 1 · - Sạc nhanh Belkin 50W x 2
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Cột Phải: Kết quả AI đọc được (Nhân viên kiểm tra & chỉnh sửa trước khi lưu DB) -->
+          <div class="col-lg-7">
+            <div class="bg-white rounded-4 border p-3 shadow-sm h-100 d-flex flex-column">
+              <div class="fw-bold text-dark small text-uppercase mb-2">
+                <i class="fa-solid fa-clipboard-check text-success me-1"></i>2. Kiểm tra &amp; Chỉnh sửa trước khi lưu
+                Database
+              </div>
+
+              <div class="row g-2 mb-3">
+                <div class="col-md-6">
+                  <label class="form-label small fw-semibold mb-1">Họ tên người nhận <span
+                      class="text-danger">*</span></label>
+                  <input type="text" id="aiScanCustName" class="form-control form-control-sm"
+                    placeholder="VD: Nguyễn Minh Tuấn" />
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label small fw-semibold mb-1">Số điện thoại <span
+                      class="text-danger">*</span></label>
+                  <input type="tel" id="aiScanCustPhone" class="form-control form-control-sm"
+                    placeholder="VD: 0912345678" />
+                </div>
+                <div class="col-12">
+                  <label class="form-label small fw-semibold mb-1">Địa chỉ giao hàng <span
+                      class="text-danger">*</span></label>
+                  <input type="text" id="aiScanCustAddress" class="form-control form-control-sm"
+                    placeholder="Số nhà, tên đường, quận/huyện, tỉnh/thành..." />
+                </div>
+                <div class="col-12">
+                  <label class="form-label small fw-semibold mb-1">Ghi chú đơn hàng</label>
+                  <input type="text" id="aiScanCustNote" class="form-control form-control-sm"
+                    placeholder="Ghi chú giao hàng (tùy chọn)..." />
+                </div>
+              </div>
+
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="fw-bold text-dark small">Danh sách sản phẩm AI nhận diện</span>
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="btnAiScanAddRow">
+                  <i class="fa-solid fa-plus me-1"></i>Thêm dòng
+                </button>
+              </div>
+
+              <div class="table-responsive border rounded-3 mb-3 flex-grow-1"
+                style="max-height: 250px; overflow-y: auto;">
+                <table class="table table-sm align-middle mb-0">
+                  <thead class="table-light small">
+                    <tr>
+                      <th>Sản phẩm (khớp kho HP STORE)</th>
+                      <th class="text-center">SL</th>
+                      <th class="text-end">Đơn giá</th>
+                      <th class="text-end">Thành tiền</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="aiScanItemsBody"></tbody>
+                </table>
+              </div>
+
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top mt-auto">
+                <div>
+                  <span class="text-muted small">Tổng tiền đơn hàng:</span>
+                  <div class="fs-4 fw-bold text-danger lh-1" id="aiScanGrandTotal">0đ</div>
+                </div>
+                <button type="button" class="btn btn-success px-4 py-2 fw-bold rounded-3 shadow-sm"
+                  id="btnAiScanConfirmOrder">
+                  <i class="fa-solid fa-floppy-disk me-2"></i>Xác nhận tạo đơn hàng
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>

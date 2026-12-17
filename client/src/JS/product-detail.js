@@ -3,6 +3,7 @@ import Swal from "sweetalert2";
 import { BASE_URL } from "/src/JS/common/header";
 import { syncAddCartItem } from "/src/JS/common/cartSync";
 import { toastSuccess, toastInfo, toastError } from "/src/JS/common/notify";
+import { initProductComboWidget } from "/src/JS/common/smartCombo";
 
 const DEFAULT_IMAGE = "/img/default.jpg";
 let currentProductData = null;
@@ -486,7 +487,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     // Đã cài đặt nút tăng giảm số lượng theo tồn kho chi nhánh bên trong updateBranchAwareStockUI()
 
-    // Tải sản phẩm liên quan
+    // Tải Gợi ý Combo mua kèm thông minh & sản phẩm liên quan
+    void initProductComboWidget(sp);
     await loadRelatedProducts(sp.madanhmuc, sp.masp);
 
     // Kích hoạt các nút Mua ngay & Thêm vào giỏ
