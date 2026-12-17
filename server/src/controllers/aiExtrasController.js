@@ -1,4 +1,5 @@
 // server/src/controllers/aiExtrasController.js
+const crypto = require("crypto");
 const { poolPromise } = require("../config/database");
 const WarehouseModel = require("../models/warehouseModel");
 
@@ -1578,6 +1579,191 @@ CHỈ trả về JSON thuần (KHÔNG bọc markdown \`\`\`), đúng cấu trúc
       return res.status(500).json({
         success: false,
         message: "Lỗi hệ thống khi quét ảnh đơn hàng bằng AI!",
+      });
+    }
+  },
+
+  // 8. [POST] /api/ai/scan-products (Admin / Manager / Employee / Staff — AI Vision đọc danh sách sản phẩm viết tay)
+  scanHandwrittenProducts: async (req, res) => {
+    try {
+      const { imageBase64, mimeType } = req.body || {};
+      const rawImg = String(imageBase64 || "").trim();
+      if (!rawImg) {
+        return res.status(400).json({
+          success: false,
+          message: "Vui lòng tải lên hoặc chụp ảnh danh sách sản phẩm viết tay!",
+        });
+      }
+
+      let cleanBase64 = rawImg;
+      let resolvedMime = String(mimeType || "image/jpeg").trim();
+      const dataUrlMatch = rawImg.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+      if (dataUrlMatch) {
+        resolvedMime = dataUrlMatch[1];
+        cleanBase64 = dataUrlMatch[2];
+      }
+
+      const pool = await poolPromise;
+      const [catRes, supRes] = await Promise.all([
+        pool.query("SELECT madanhmuc, tendanhmuc FROM danhmuc ORDER BY tendanhmuc ASC"),
+        pool.query("SELECT mancc, tenncc FROM nhacungcap WHERE COALESCE(trangthai, true) = true ORDER BY tenncc ASC"),
+      ]);
+
+      const categories = (catRes.rows || []).map((c) => ({
+        madanhmuc: c.madanhmuc,
+        tendanhmuc: c.tendanhmuc,
+      }));
+      const suppliers = (supRes.rows || []).map((s) => ({
+        mancc: s.mancc,
+        tenncc: s.tenncc,
+      }));
+
+      const defaultCatId =
+        categories.find((c) => /accessories|phu kien/i.test(`${c.madanhmuc} ${c.tendanhmuc}`))?.madanhmuc ||
+        categories[0]?.madanhmuc ||
+        "Accessories";
+      const defaultSupId = suppliers[0]?.mancc || "";
+
+      const catListText = categories.map((c) => `- ${c.madanhmuc}: ${c.tendanhmuc}`).join("\n");
+      const supListText = suppliers.map((s) => `- ${s.mancc}: ${s.tenncc}`).join("\n");
+
+      const visionPrompt = `Bạn là hệ thống OCR & nhập liệu sản phẩm thông minh cho cửa hàng công nghệ HP STORE.
+Hãy đọc kỹ danh sách sản phẩm mới trong ảnh (viết tay hoặc bảng in).
+
+DANH MỤC HỢP LỆ TRONG DATABASE:
+${catListText}
+
+NHÀ CUNG CẤP HỢP LỆ TRONG DATABASE:
+${supListText}
+
+Yêu cầu bắt buộc:
+1. Với mỗi sản phẩm đọc được trong ảnh, trích xuất:
+   - "maSP": mã sản phẩm nếu giấy có ghi (<= 20 ký tự), nếu không ghi thì để "".
+   - "tenSP": tên sản phẩm rõ ràng, đúng chính tả.
+   - "maDanhMuc": chọn ĐÚNG 1 mã trong DANH MỤC HỢP LỆ ở trên phù hợp nhất với sản phẩm.
+   - "maNCC": chọn ĐÚNG 1 mã trong NHÀ CUNG CẤP HỢP LỆ ở trên nếu giấy có nhắc hoặc đoán theo hãng, nếu không rõ để "${defaultSupId}".
+   - "giaNhap": số nguyên VND (quy đổi "250k" -> 250000, "1tr2" -> 1200000). Nếu giấy không ghi giá nhập thì để 0.
+   - "giaBan": số nguyên VND (quy đổi "390k" -> 390000, "2tr490" -> 2490000).
+   - "soLuongTon": số nguyên >= 0 (mặc định 10 nếu giấy không ghi số lượng).
+   - "donViTinh": VD "Cái", "Chiếc", "Bộ", "Hộp" (mặc định "Cái").
+   - "moTa": mô tả ngắn 1 câu nếu giấy có ghi chú, không thì để "".
+2. Nếu ảnh KHÔNG PHẢI danh sách sản phẩm / hàng hóa nhập kho, đặt "isProductList": false.
+
+CHỈ trả về JSON thuần (KHÔNG bọc markdown \`\`\`), đúng cấu trúc:
+{
+  "isProductList": true,
+  "products": [
+    {
+      "maSP": "",
+      "tenSP": "Tên sản phẩm",
+      "maDanhMuc": "${defaultCatId}",
+      "maNCC": "${defaultSupId}",
+      "giaNhap": 250000,
+      "giaBan": 390000,
+      "soLuongTon": 20,
+      "donViTinh": "Cái",
+      "moTa": ""
+    }
+  ]
+}`;
+
+      const gem = await callGeminiVision(visionPrompt, cleanBase64, resolvedMime, 1100);
+      if (!gem?.text) {
+        return res.status(503).json({
+          success: false,
+          message:
+            "Không thể kết nối AI Vision lúc này. Bạn vẫn có thể thêm dòng sản phẩm thủ công ngay trên bảng!",
+          categories,
+          suppliers,
+        });
+      }
+
+      let parsed = null;
+      try {
+        const cleaned = gem.text
+          .replace(/^```json\s*/i, "")
+          .replace(/^```\s*/i, "")
+          .replace(/```$/i, "")
+          .trim();
+        parsed = JSON.parse(cleaned);
+      } catch {
+        return res.status(422).json({
+          success: false,
+          message: "AI chưa nhận diện rõ bố cục ảnh này. Vui lòng chụp rõ nét hơn hoặc viết theo mẫu A5!",
+          categories,
+          suppliers,
+        });
+      }
+
+      if (parsed?.isProductList === false) {
+        return res.status(200).json({
+          success: true,
+          data: {
+            isProductList: false,
+            message: "Ảnh tải lên không chứa danh sách sản phẩm để nhập kho.",
+            products: [],
+            categories,
+            suppliers,
+            source: `gemini:${gem.model}`,
+          },
+        });
+      }
+
+      const validCatIds = new Set(categories.map((c) => c.madanhmuc));
+      const validSupIds = new Set(suppliers.map((s) => s.mancc));
+      const ymd = new Date().toISOString().slice(2, 10).replace(/-/g, "");
+      const rawProducts = Array.isArray(parsed?.products) ? parsed.products : [];
+
+      const normalizedProducts = rawProducts
+        .map((p) => {
+          const tenSP = String(p?.tenSP || p?.TenSP || "").trim();
+          if (!tenSP) return null;
+
+          let maSP = String(p?.maSP || p?.MaSP || "").trim().slice(0, 20);
+          if (!maSP) {
+            maSP = `SP${ymd}${crypto.randomBytes(2).toString("hex").toUpperCase()}`; // 12 ký tự <= VARCHAR(20)
+          }
+
+          let giaBan = Math.max(0, Math.round(Number(p?.giaBan || p?.GiaBan || 0)));
+          let giaNhap = Math.max(0, Math.round(Number(p?.giaNhap || p?.GiaNhap || 0)));
+          if (giaBan > 0 && giaNhap === 0) {
+            giaNhap = Math.round(giaBan * 0.8);
+          } else if (giaNhap > 0 && giaBan === 0) {
+            giaBan = Math.round(giaNhap * 1.25);
+          }
+
+          const rawCat = String(p?.maDanhMuc || p?.MaDanhMuc || "").trim();
+          const rawSup = String(p?.maNCC || p?.MaNCC || "").trim();
+
+          return {
+            MaSP: maSP,
+            TenSP: tenSP,
+            MaDanhMuc: validCatIds.has(rawCat) ? rawCat : defaultCatId,
+            MaNCC: validSupIds.has(rawSup) ? rawSup : defaultSupId,
+            GiaNhap: giaNhap,
+            GiaBan: giaBan,
+            SoLuongTon: Math.max(0, parseInt(p?.soLuongTon ?? p?.SoLuongTon, 10) || 10),
+            DonViTinh: String(p?.donViTinh || p?.DonViTinh || "Cái").trim().slice(0, 30) || "Cái",
+            MoTa: String(p?.moTa || p?.MoTa || "").trim().slice(0, 250),
+          };
+        })
+        .filter(Boolean);
+
+      return res.status(200).json({
+        success: true,
+        data: {
+          isProductList: true,
+          products: normalizedProducts,
+          categories,
+          suppliers,
+          source: `gemini:${gem.model}`,
+        },
+      });
+    } catch (error) {
+      console.error("AI SCAN PRODUCTS ERROR:", error);
+      return res.status(500).json({
+        success: false,
+        message: "Lỗi hệ thống khi quét ảnh danh sách sản phẩm bằng AI!",
       });
     }
   },

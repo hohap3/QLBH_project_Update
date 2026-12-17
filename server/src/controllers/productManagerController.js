@@ -301,6 +301,105 @@ const productManagerController = {
       });
     }
   },
+
+  // Lưu hàng loạt sản phẩm từ AI Scan danh sách viết tay
+  bulkCreateFromScan: async (req, res) => {
+    try {
+      const items = Array.isArray(req.body?.products) ? req.body.products : [];
+      if (items.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Danh sách sản phẩm trống, không có dữ liệu để lưu!",
+        });
+      }
+
+      const ymd = new Date().toISOString().slice(2, 10).replace(/-/g, "");
+      const sanitized = [];
+
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i] || {};
+        const tenSP = String(it.TenSP || it.tenSP || "").trim();
+        if (!tenSP) {
+          return res.status(400).json({
+            success: false,
+            message: `Dòng #${i + 1}: Tên sản phẩm không được để trống!`,
+          });
+        }
+
+        let maSP = String(it.MaSP || it.maSP || "").trim();
+        if (!maSP) {
+          maSP = `SP${ymd}${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+        }
+        if (maSP.length > 20) {
+          return res.status(400).json({
+            success: false,
+            message: `Dòng #${i + 1} (${tenSP}): Mã sản phẩm tối đa 20 ký tự!`,
+          });
+        }
+
+        const giaBan = Math.round(Number(it.GiaBan ?? it.giaBan ?? 0));
+        const giaNhap = Math.round(Number(it.GiaNhap ?? it.giaNhap ?? 0));
+        if (giaBan <= 0 || giaNhap <= 0) {
+          return res.status(400).json({
+            success: false,
+            message: `Dòng #${i + 1} (${tenSP}): Giá nhập và Giá bán phải lớn hơn 0!`,
+          });
+        }
+        if (giaBan < giaNhap) {
+          return res.status(400).json({
+            success: false,
+            message: `Dòng #${i + 1} (${tenSP}): Giá bán (${giaBan.toLocaleString("vi-VN")}đ) phải lớn hơn hoặc bằng Giá nhập (${giaNhap.toLocaleString("vi-VN")}đ)!`,
+          });
+        }
+
+        const maDanhMuc = String(it.MaDanhMuc || it.maDanhMuc || "").trim();
+        const maNCC = String(it.MaNCC || it.maNCC || "").trim();
+        if (!maDanhMuc || !maNCC) {
+          return res.status(400).json({
+            success: false,
+            message: `Dòng #${i + 1} (${tenSP}): Vui lòng chọn đầy đủ Danh mục và Nhà cung cấp!`,
+          });
+        }
+
+        sanitized.push({
+          MaSP: maSP,
+          TenSP: tenSP,
+          MaDanhMuc: maDanhMuc,
+          MaNCC: maNCC,
+          GiaNhap: giaNhap,
+          GiaBan: giaBan,
+          SoLuongTon: Math.max(0, parseInt(it.SoLuongTon ?? it.soLuongTon, 10) || 0),
+          DonViTinh: String(it.DonViTinh || it.donViTinh || "Cái").trim().slice(0, 30) || "Cái",
+          MoTa: String(it.MoTa || it.moTa || "").trim().slice(0, 250) || null,
+        });
+      }
+
+      const countInserted = await productModel.bulkCreateOrUpdateProducts(sanitized);
+
+      void AuditLogModel.logAction({
+        req,
+        phanHe: "SAN_PHAM",
+        hanhDong: "NHAP_SP_AI_SCAN",
+        doiTuong: `${countInserted} sản phẩm`,
+        moTa: `Nhập hàng loạt ${countInserted} sản phẩm từ ảnh danh sách viết tay (AI Scan): ${sanitized
+          .slice(0, 4)
+          .map((x) => x.TenSP)
+          .join(", ")}${sanitized.length > 4 ? "..." : ""}.`,
+      });
+
+      return res.status(201).json({
+        success: true,
+        count: countInserted,
+        message: `Đã lưu thành công ${countInserted}/${sanitized.length} sản phẩm từ AI Scan vào Database & đồng bộ tồn kho!`,
+      });
+    } catch (error) {
+      console.error("Lỗi lưu sản phẩm từ AI Scan:", error);
+      return res.status(500).json({
+        success: false,
+        message: error.message || "Lỗi hệ thống khi lưu danh sách sản phẩm từ AI Scan!",
+      });
+    }
+  },
 };
 
 module.exports = productManagerController;

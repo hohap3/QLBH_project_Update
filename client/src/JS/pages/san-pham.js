@@ -4,6 +4,7 @@ import { Modal } from "bootstrap";
 import { BASE_URL } from "/src/JS/common/header";
 import { renderAdminPagination } from "/src/JS/common/pagination";
 import { exportToExcelCsv } from "/src/JS/common/exportCsv";
+import { initAiProductScanner } from "/src/JS/common/aiProductScanner";
 
 let editModal;
 let addModal;
@@ -1025,5 +1026,6 @@ export async function initProductManager() {
   setupImagePreview("addFileHinhAnh", "addImgPreview");
 
   // Gọi bất đồng bộ song song để tăng tốc độ load trang
+  initAiProductScanner(() => loadData());
   await Promise.all([loadDropdowns(), loadData()]);
 }

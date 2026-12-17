@@ -41,5 +41,11 @@ router.post(
   authorizeRoles("Admin", "Manager", "Employee", "Staff"),
   aiExtrasController.scanHandwrittenOrder,
 );
+router.post(
+  "/scan-products",
+  verifyToken,
+  authorizeRoles("Admin", "Manager", "Employee", "Staff"),
+  aiExtrasController.scanHandwrittenProducts,
+);
 
 module.exports = router;

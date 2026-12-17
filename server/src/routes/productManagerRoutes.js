@@ -51,5 +51,10 @@ router.post(
   excelUpload.single("excelFile"),
   productController.importExcel,
 );
+router.post(
+  "/bulk-from-scan",
+  ...staffGuard,
+  productController.bulkCreateFromScan,
+);
 
 module.exports = router;

@@ -35,6 +35,15 @@
       >
         <i class="fa-solid fa-file-excel me-2"></i>Nhập Excel
       </button>
+      <button
+        type="button"
+        class="btn btn-outline-primary px-3 py-2 shadow-sm d-flex align-items-center"
+        id="btnOpenAiScanProducts"
+        style="border-radius: 10px; font-weight: 600"
+        title="Quét ảnh danh sách sản phẩm viết tay bằng Gemini AI để nhập hàng loạt"
+      >
+        <i class="fa-solid fa-camera me-2"></i>AI Scan sản phẩm
+      </button>
       <input
         type="file"
         id="excelFileInput"
@@ -632,6 +641,108 @@
         >
           Đóng lại
         </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal AI Scan Ảnh Danh Sách Sản Phẩm Viết Tay -> Nhập Hàng Loạt -->
+<div class="modal fade" id="aiScanProductsModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+      <div class="modal-header border-bottom py-3 px-4" style="background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); color: #ffffff;">
+        <div>
+          <h5 class="modal-title fw-bold mb-0 d-flex align-items-center gap-2">
+            <i class="fa-solid fa-wand-magic-sparkles text-info"></i>
+            <span>AI Scan Danh Sách Sản Phẩm Viết Tay</span>
+            <span class="badge rounded-pill bg-info text-dark" style="font-size: 11px;">Gemini Vision</span>
+          </h5>
+          <small class="text-white-50">Chụp hoặc tải ảnh danh sách hàng mới · AI tự phân loại danh mục, quy đổi giá và tự sinh mã SP</small>
+        </div>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+
+      <div class="modal-body p-4 bg-light">
+        <div id="aiProdStatusBanner" class="d-none"></div>
+
+        <!-- Hàng 1: Ảnh & Nút quét -->
+        <div class="bg-white rounded-4 border p-3 shadow-sm mb-3">
+          <div class="row g-3 align-items-center">
+            <div class="col-md-5">
+              <label for="aiProdFileInput" class="border border-2 border-dashed rounded-3 p-3 text-center bg-light d-flex flex-column align-items-center justify-content-center mb-0" style="min-height: 170px; cursor: pointer;">
+                <div id="aiProdPlaceholder" class="text-muted">
+                  <i class="fa-solid fa-cloud-arrow-up fs-2 text-primary mb-2 d-block"></i>
+                  <div class="fw-semibold text-dark small">Bấm chọn ảnh hoặc chụp danh sách viết tay</div>
+                  <div style="font-size: 11px;">Hỗ trợ JPG, PNG, WEBP · Tự nén ảnh nhanh</div>
+                </div>
+                <img id="aiProdPreviewImg" class="img-fluid rounded-2 d-none" style="max-height: 200px; object-fit: contain;" alt="Ảnh danh sách sản phẩm" />
+                <input type="file" id="aiProdFileInput" accept="image/*" capture="environment" class="d-none" />
+              </label>
+            </div>
+            <div class="col-md-7 d-flex flex-column gap-2">
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-primary fw-bold px-4 py-2 rounded-3 shadow-sm" id="btnRunAiProdScan" disabled>
+                  <i class="fa-solid fa-wand-magic-sparkles me-2"></i>AI Quét danh sách sản phẩm
+                </button>
+                <button type="button" class="btn btn-outline-primary btn-sm px-3 rounded-3 fw-semibold" id="btnUseSampleProdSlip">
+                  <i class="fa-solid fa-file-pen me-1"></i>Ảnh mẫu test nhanh
+                </button>
+                <button type="button" class="btn btn-outline-secondary btn-sm px-3 rounded-3" id="btnPrintProdTemplate">
+                  <i class="fa-solid fa-print me-1"></i>In phiếu mẫu A5
+                </button>
+              </div>
+              <div class="p-2 px-3 rounded-3 border bg-primary-subtle bg-opacity-10" style="font-size: 12px;">
+                <div class="fw-bold text-primary mb-1"><i class="fa-solid fa-lightbulb me-1"></i>Mẹo viết tay giúp AI đọc chính xác 99%:</div>
+                <div class="text-secondary">
+                  Mỗi sản phẩm 1 dòng gồm: <strong>Tên SP · Danh mục · Giá nhập · Giá bán · SL</strong> (có thể ghi gọn như <code>250k</code>, <code>1tr5</code> — AI tự quy đổi VND &amp; tự sinh mã SP chống trùng).
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hàng 2: Bảng xem trước & chỉnh sửa -->
+        <div class="bg-white rounded-4 border p-3 shadow-sm">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <div class="d-flex align-items-center gap-2">
+              <span class="fw-bold text-dark small text-uppercase">
+                <i class="fa-solid fa-table-list text-success me-1"></i>Bảng xem trước &amp; chỉnh sửa trước khi lưu
+              </span>
+              <span class="badge rounded-pill bg-primary-subtle text-primary" id="aiProdCountBadge">0 sản phẩm</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="btnAiProdAddRow">
+              <i class="fa-solid fa-plus me-1"></i>Thêm dòng
+            </button>
+          </div>
+
+          <div class="table-responsive border rounded-3" style="max-height: 290px; overflow-y: auto;">
+            <table class="table table-sm align-middle mb-0">
+              <thead class="table-light small">
+                <tr>
+                  <th>Mã SP</th>
+                  <th>Tên sản phẩm *</th>
+                  <th>Danh mục *</th>
+                  <th>Nhà cung cấp *</th>
+                  <th class="text-end">Giá nhập</th>
+                  <th class="text-end">Giá bán</th>
+                  <th class="text-center">SL tồn</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="aiProdTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer bg-white border-top py-3 px-4 d-flex justify-content-between">
+        <small class="text-muted"><i class="fa-solid fa-shield-halved text-success me-1"></i>Đồng bộ tự động vào bảng <code>sanpham</code> &amp; <code>tonkho (KHO_TONG)</code> trong 1 Transaction.</small>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn btn-light border px-4 rounded-3" data-bs-dismiss="modal">Đóng</button>
+          <button type="button" class="btn btn-success px-4 fw-bold rounded-3 shadow-sm" id="btnAiProdSaveAll">
+            <i class="fa-solid fa-floppy-disk me-2"></i>Lưu danh sách vào Database
+          </button>
+        </div>
       </div>
     </div>
   </div>
