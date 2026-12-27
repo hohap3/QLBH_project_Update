@@ -57,23 +57,34 @@ async function callGeminiSimple(promptText, maxOutputTokens = 600) {
   return null;
 }
 
-async function callGeminiVision(promptText, base64Data, mimeType = "image/jpeg", maxOutputTokens = 900) {
+async function callGeminiVision(promptText, base64Data, mimeType = "image/jpeg", maxOutputTokens = 2048) {
   const apiKey = (process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey || !base64Data) return null;
 
   const preferred = (process.env.GEMINI_MODEL || "").trim();
   const candidates = [
     preferred,
-    "gemini-2.5-flash",
+    "gemini-3.5-flash-lite",
     "gemini-3.5-flash",
+    "gemini-3.8-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.5-flash",
     "gemini-2.0-flash",
   ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
 
   for (const model of candidates) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20000);
+    const timer = setTimeout(() => controller.abort(), 25000);
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const generationConfig = {
+        temperature: 0.15,
+        maxOutputTokens,
+      };
+      if (model.includes("2.5")) {
+        generationConfig.thinkingConfig = { thinkingBudget: 0 };
+      }
+
       const response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -93,10 +104,14 @@ async function callGeminiVision(promptText, base64Data, mimeType = "image/jpeg",
               ],
             },
           ],
-          generationConfig: { temperature: 0.15, maxOutputTokens },
+          generationConfig,
         }),
       });
-      if (!response.ok) continue;
+      if (!response.ok) {
+        const errText = await response.text().catch(() => "");
+        console.warn(`[GeminiVision] ${model} HTTP ${response.status}: ${errText.slice(0, 200)}`);
+        continue;
+      }
       const data = await response.json();
       const parts = data?.candidates?.[0]?.content?.parts || [];
       const text = parts
@@ -105,8 +120,8 @@ async function callGeminiVision(promptText, base64Data, mimeType = "image/jpeg",
         .join("")
         .trim();
       if (text && text.length >= 10) return { text, model };
-    } catch {
-      // Thử model tiếp theo
+    } catch (err) {
+      console.warn(`[GeminiVision] ${model} error:`, err?.message || err);
     } finally {
       clearTimeout(timer);
     }
@@ -1481,7 +1496,7 @@ CHỈ trả về JSON thuần (KHÔNG bọc markdown \`\`\`), đúng cấu trúc
   ]
 }`;
 
-      const gem = await callGeminiVision(visionPrompt, cleanBase64, resolvedMime, 900);
+      const gem = await callGeminiVision(visionPrompt, cleanBase64, resolvedMime, 2048);
       if (!gem?.text) {
         return res.status(503).json({
           success: false,
@@ -1667,7 +1682,7 @@ CHỈ trả về JSON thuần (KHÔNG bọc markdown \`\`\`), đúng cấu trúc
   ]
 }`;
 
-      const gem = await callGeminiVision(visionPrompt, cleanBase64, resolvedMime, 1100);
+      const gem = await callGeminiVision(visionPrompt, cleanBase64, resolvedMime, 2048);
       if (!gem?.text) {
         return res.status(503).json({
           success: false,
