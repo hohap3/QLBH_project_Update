@@ -114,7 +114,7 @@ class CheckoutModel {
             : "CN_CHINH";
 
       // 4. Tìm MaKH & Xác thực + Khấu trừ Điểm tích lũy (chống giả mạo TongGiamGia)
-      let maKhachHang = null;
+      let maKhachHang = checkoutData.MaKH ? String(checkoutData.MaKH).trim() : null;
       const pointsToDeduct = parseInt(checkoutData.PointsToDeduct, 10) || 0;
 
       if (!(pointsToDeduct in POINT_DISCOUNT_TIERS)) {

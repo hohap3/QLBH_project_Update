@@ -319,10 +319,19 @@
           <!-- Cột Phải: Kết quả AI đọc được (Nhân viên kiểm tra & chỉnh sửa trước khi lưu DB) -->
           <div class="col-lg-7">
             <div class="bg-white rounded-4 border p-3 shadow-sm h-100 d-flex flex-column">
-              <div class="fw-bold text-dark small text-uppercase mb-2">
-                <i class="fa-solid fa-clipboard-check text-success me-1"></i>2. Kiểm tra &amp; Chỉnh sửa trước khi lưu
-                Database
+              <div class="d-flex justify-content-between align-items-center mb-2 gap-2 flex-wrap">
+                <div class="fw-bold text-dark small text-uppercase">
+                  <i class="fa-solid fa-clipboard-check text-success me-1"></i>2. Kiểm tra &amp; Chỉnh sửa trước khi lưu
+                  Database
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-0"
+                  id="btnAiScanWalkIn" style="font-size: 11.5px;"
+                  title="Tự điền nhanh cho khách mua trực tiếp tại quầy nếu tờ đơn thiếu tên/địa chỉ">
+                  <i class="fa-solid fa-store me-1"></i>Khách tại quầy
+                </button>
               </div>
+
+              <div id="aiScanCustomerBadge" class="d-none mb-2"></div>
 
               <div class="row g-2 mb-3">
                 <div class="col-md-6">
@@ -337,16 +346,22 @@
                   <input type="tel" id="aiScanCustPhone" class="form-control form-control-sm"
                     placeholder="VD: 0912345678" />
                 </div>
+                <div class="col-md-6">
+                  <label class="form-label small fw-semibold mb-1">Email khách hàng <span
+                      class="text-muted fw-normal">(tùy chọn)</span></label>
+                  <input type="email" id="aiScanCustEmail" class="form-control form-control-sm"
+                    placeholder="Để trống nếu khách vãng lai không có email" />
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label small fw-semibold mb-1">Ghi chú đơn hàng</label>
+                  <input type="text" id="aiScanCustNote" class="form-control form-control-sm"
+                    placeholder="Ghi chú giao hàng (tùy chọn)..." />
+                </div>
                 <div class="col-12">
                   <label class="form-label small fw-semibold mb-1">Địa chỉ giao hàng <span
                       class="text-danger">*</span></label>
                   <input type="text" id="aiScanCustAddress" class="form-control form-control-sm"
                     placeholder="Số nhà, tên đường, quận/huyện, tỉnh/thành..." />
-                </div>
-                <div class="col-12">
-                  <label class="form-label small fw-semibold mb-1">Ghi chú đơn hàng</label>
-                  <input type="text" id="aiScanCustNote" class="form-control form-control-sm"
-                    placeholder="Ghi chú giao hàng (tùy chọn)..." />
                 </div>
               </div>
 

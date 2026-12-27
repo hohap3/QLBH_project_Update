@@ -1,6 +1,9 @@
+const crypto = require("crypto");
+const { poolPromise } = require("../config/database");
 const Order = require("../models/oderModel");
 const checkoutModel = require("../models/checkoutModel");
 const AuditLogModel = require("../models/auditLogModel");
+const aiExtrasController = require("./aiExtrasController");
 const { sendOrderStatusEmail, sendOrderCreatedEmail } = require("../utils/orderEmailHelper");
 
 const orderController = {
@@ -262,6 +265,7 @@ const orderController = {
         MaKho,
         NguoiNhan,
         SDTNguoiNhan,
+        Email,
         DiaChi,
         PhuongThucThanhToan,
         GhiChu,
@@ -281,20 +285,77 @@ const orderController = {
         return res.status(400).json({ success: false, message: "Đơn hàng phải có ít nhất 1 sản phẩm hợp lệ!" });
       }
 
-      const staffId = String(req.user?.id || req.user?.mand || req.user?.MaND || "ADMIN").trim();
+      const pool = await poolPromise;
+      const { lookupCustomerMatch, normalizeEmail } = aiExtrasController._helpers;
+      const cleanName = String(NguoiNhan).trim();
+      const cleanPhone = String(SDTNguoiNhan).trim();
+      const cleanEmail = normalizeEmail(Email || "");
+      const cleanAddress = String(DiaChi).trim();
+
+      // Đối chiếu 3 mức: Thành viên (có tài khoản) -> Khách vãng lai cũ -> Khách vãng lai mới
+      const customerMatch = await lookupCustomerMatch(pool, {
+        phone: cleanPhone,
+        email: cleanEmail,
+      });
+
+      let resolvedMaND = null;
+      let resolvedMaKH = null;
+      let resolvedEmail = cleanEmail;
+
+      if (customerMatch.type === "MEMBER") {
+        resolvedMaND = customerMatch.maND;
+        resolvedMaKH = customerMatch.maKH;
+        resolvedEmail = cleanEmail || customerMatch.email || "";
+
+        if (!resolvedMaKH) {
+          const ymd = new Date().toISOString().slice(2, 10).replace(/-/g, "");
+          resolvedMaKH = `KH${ymd}${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+          await pool.query(
+            `INSERT INTO khachhang (makh, hoten, sdt, email, diachi, mand, ngaytao, diemtichluy)
+             VALUES ($1, $2, $3, $4, $5, $6, NOW(), 0)`,
+            [resolvedMaKH, cleanName, cleanPhone, resolvedEmail || null, cleanAddress, resolvedMaND],
+          );
+        }
+      } else if (customerMatch.type === "RETURNING_GUEST") {
+        resolvedMaND = null;
+        resolvedMaKH = customerMatch.maKH;
+        resolvedEmail = cleanEmail || customerMatch.email || "";
+
+        if (cleanEmail && !customerMatch.email) {
+          await pool.query(
+            `UPDATE khachhang SET email = $1 WHERE makh = $2`,
+            [cleanEmail, resolvedMaKH],
+          );
+        }
+      } else {
+        // Khách vãng lai mới: tạo hồ sơ khachhang với mand = NULL, KHÔNG sinh email giả
+        const ymd = new Date().toISOString().slice(2, 10).replace(/-/g, "");
+        resolvedMaKH = `KH${ymd}${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+        await pool.query(
+          `INSERT INTO khachhang (makh, hoten, sdt, email, diachi, mand, ngaytao, diemtichluy)
+           VALUES ($1, $2, $3, $4, $5, NULL, NOW(), 0)`,
+          [resolvedMaKH, cleanName, cleanPhone, cleanEmail || null, cleanAddress],
+        );
+      }
+
+      const customerTag =
+        customerMatch.type === "MEMBER"
+          ? "[AI Scan · Thành viên]"
+          : "[AI Scan · Khách vãng lai]";
       const rawNote = String(GhiChu || "").trim();
       const fullNote = rawNote
-        ? (rawNote.includes("AI Scan") ? rawNote : `[AI Scan đơn viết tay] ${rawNote}`)
-        : "[AI Scan đơn viết tay]";
+        ? (rawNote.includes("AI Scan") ? rawNote : `${customerTag} ${rawNote}`)
+        : customerTag;
 
       const cleanPayload = {
-        MaNguoiDung: staffId,
+        MaNguoiDung: resolvedMaND,
+        MaKH: resolvedMaKH,
         MaKho: MaKho ? String(MaKho).trim() : "KHO_TONG",
         MaChiNhanh:
           MaKho === "KHO_CN1" ? "CN_1" : MaKho === "KHO_CN2" ? "CN_2" : "CN_CHINH",
-        NguoiNhan: String(NguoiNhan).trim(),
-        SDTNguoiNhan: String(SDTNguoiNhan).trim(),
-        DiaChi: String(DiaChi).trim(),
+        NguoiNhan: cleanName,
+        SDTNguoiNhan: cleanPhone,
+        DiaChi: cleanAddress,
         PhuongThucThanhToan: String(PhuongThucThanhToan || "COD").trim(),
         PhiVanChuyen: 0,
         GhiChu: fullNote,
@@ -316,13 +377,17 @@ const orderController = {
       const result = await checkoutModel.saveCheckoutTransaction(cleanPayload);
       const createdOrderId = result.maDonHang || result.MaDonHang;
 
-      void sendOrderCreatedEmail(createdOrderId);
+      // Chỉ gửi email xác nhận nếu khách có email thật (không gửi nhầm cho Admin, không gửi email giả)
+      if (resolvedEmail) {
+        void sendOrderCreatedEmail(createdOrderId);
+      }
+
       void AuditLogModel.logAction({
         req,
         phanHe: "DON_HANG",
         hanhDong: "TAO_DON_AI_SCAN",
         doiTuong: createdOrderId,
-        moTa: `Tạo đơn hàng ${createdOrderId} từ ảnh đơn viết tay (AI Scan) cho khách ${cleanPayload.NguoiNhan} (${cleanPayload.SDTNguoiNhan}) · ${cleanPayload.ChiTiet.length} mặt hàng · Kho ${cleanPayload.MaKho}.`,
+        moTa: `Tạo đơn hàng ${createdOrderId} từ AI Scan (${customerMatch.label} · ${resolvedMaKH}) cho ${cleanPayload.NguoiNhan} (${cleanPayload.SDTNguoiNhan}) · ${cleanPayload.ChiTiet.length} mặt hàng · Kho ${cleanPayload.MaKho}.`,
       });
 
       return res.status(201).json({
@@ -331,6 +396,10 @@ const orderController = {
         maDonHang: createdOrderId,
         tongTien: result.tongTien,
         makho: result.makho,
+        customerType: customerMatch.type,
+        customerLabel: customerMatch.label,
+        maKH: resolvedMaKH,
+        emailSent: Boolean(resolvedEmail),
       });
     } catch (err) {
       console.error("❌ LỖI TẠO ĐƠN TỪ AI SCAN:", err);

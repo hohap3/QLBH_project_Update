@@ -150,6 +150,7 @@ function openPrintableOrderTemplate() {
         <div class="sub">Mẫu chuẩn hỗ trợ AI Scan nhận diện tạo đơn hàng tự động</div>
         <div class="field"><span class="label">Khách hàng:</span><span class="line"></span></div>
         <div class="field"><span class="label">Số điện thoại:</span><span class="line"></span></div>
+        <div class="field"><span class="label">Email (tùy chọn):</span><span class="line"></span></div>
         <div class="field"><span class="label">Địa chỉ giao hàng:</span><span class="line"></span></div>
         <table>
           <thead>
@@ -194,8 +195,11 @@ export function initAiOrderScanner(onOrderCreated) {
 
   const custNameInput = document.getElementById("aiScanCustName");
   const custPhoneInput = document.getElementById("aiScanCustPhone");
+  const custEmailInput = document.getElementById("aiScanCustEmail");
   const custAddrInput = document.getElementById("aiScanCustAddress");
   const custNoteInput = document.getElementById("aiScanCustNote");
+  const customerBadgeEl = document.getElementById("aiScanCustomerBadge");
+  const btnWalkIn = document.getElementById("btnAiScanWalkIn");
 
   const itemsTbody = document.getElementById("aiScanItemsBody");
   const btnAddRow = document.getElementById("btnAiScanAddRow");
@@ -356,12 +360,41 @@ export function initAiOrderScanner(onOrderCreated) {
     if (btnRunScan) btnRunScan.disabled = false;
   };
 
+  const setCustomerBadge = (match) => {
+    if (!customerBadgeEl) return;
+    if (!match || !match.type) {
+      customerBadgeEl.className = "d-none";
+      customerBadgeEl.innerHTML = "";
+      return;
+    }
+    if (match.type === "MEMBER") {
+      customerBadgeEl.className = "rounded-3 px-3 py-2 small border border-success-subtle bg-success-subtle text-success-emphasis mb-2";
+      customerBadgeEl.innerHTML = `<i class="fa-solid fa-user-check me-1"></i><strong>Đã nhận diện tài khoản thành viên</strong> (${esc(match.hoTen || "Thành viên")}${match.maKH ? ` · Mã: ${esc(match.maKH)}` : ""}${match.email ? ` · ${esc(match.email)}` : ""}). Đơn sẽ gắn trực tiếp vào lịch sử của khách.`;
+    } else if (match.type === "RETURNING_GUEST") {
+      customerBadgeEl.className = "rounded-3 px-3 py-2 small border border-primary-subtle bg-primary-subtle text-primary-emphasis mb-2";
+      customerBadgeEl.innerHTML = `<i class="fa-solid fa-user-clock me-1"></i><strong>Khách vãng lai đã từng mua</strong> (${esc(match.hoTen || "Khách vãng lai")} · Mã: ${esc(match.maKH || "")}). Hệ thống sẽ gom vào hồ sơ khách cũ, không tạo trùng.`;
+    } else {
+      customerBadgeEl.className = "rounded-3 px-3 py-2 small border bg-light text-secondary mb-2";
+      customerBadgeEl.innerHTML = `<i class="fa-solid fa-user-tag me-1"></i><strong>Khách vãng lai mới</strong> (chưa có tài khoản web). Hệ thống sẽ tạo hồ sơ khách vãng lai theo SĐT — không cần tạo tài khoản, không sinh email giả.`;
+    }
+  };
+
   btnOpen.onclick = async () => {
     setBanner("", "");
+    setCustomerBadge(null);
     await loadCatalogFallback();
     renderScannedRows();
     modal.show();
   };
+
+  if (btnWalkIn) {
+    btnWalkIn.onclick = () => {
+      if (custNameInput && !custNameInput.value.trim()) custNameInput.value = "Khách vãng lai";
+      if (custAddrInput && !custAddrInput.value.trim()) custAddrInput.value = "Mua trực tiếp tại quầy HP STORE";
+      if (custPhoneInput && !custPhoneInput.value.trim()) custPhoneInput.focus();
+      setCustomerBadge({ type: "NEW_GUEST" });
+    };
+  }
 
   if (btnPrintTpl) {
     btnPrintTpl.onclick = () => openPrintableOrderTemplate();
@@ -449,8 +482,10 @@ export function initAiOrderScanner(onOrderCreated) {
 
         if (custNameInput) custNameInput.value = d?.customer?.name || "";
         if (custPhoneInput) custPhoneInput.value = d?.customer?.phone || "";
+        if (custEmailInput) custEmailInput.value = d?.customer?.email || "";
         if (custAddrInput) custAddrInput.value = d?.customer?.address || "";
         if (custNoteInput) custNoteInput.value = d?.customer?.note || "";
+        setCustomerBadge(d?.customerMatch || null);
 
         scannedRows = Array.isArray(d?.items) ? d.items : [];
         renderScannedRows();
@@ -479,6 +514,7 @@ export function initAiOrderScanner(onOrderCreated) {
     btnConfirmCreate.onclick = async () => {
       const NguoiNhan = (custNameInput?.value || "").trim();
       const SDTNguoiNhan = (custPhoneInput?.value || "").trim();
+      const Email = (custEmailInput?.value || "").trim();
       const DiaChi = (custAddrInput?.value || "").trim();
       const GhiChu = (custNoteInput?.value || "").trim();
       const MaKho = branchSelect?.value || "KHO_TONG";
@@ -514,6 +550,7 @@ export function initAiOrderScanner(onOrderCreated) {
             MaKho,
             NguoiNhan,
             SDTNguoiNhan,
+            Email,
             DiaChi,
             PhuongThucThanhToan,
             GhiChu,
@@ -528,10 +565,14 @@ export function initAiOrderScanner(onOrderCreated) {
         );
 
         modal.hide();
+        const custTypeLabel = res.data?.customerLabel || "Khách hàng";
+        const mailNote = res.data?.emailSent
+          ? "<br/><span class='text-success small'>✉️ Đã gửi email xác nhận đơn hàng cho khách.</span>"
+          : "<br/><span class='text-muted small'>ℹ️ Không có email khách — bỏ qua bước gửi email tự động.</span>";
         await Swal.fire({
           icon: "success",
           title: "Tạo đơn hàng thành công!",
-          html: `Đơn hàng <strong>#${esc(res.data?.maDonHang || "")}</strong> đã được lưu vào Database và trừ tồn kho chi nhánh <strong>${esc(res.data?.makho || MaKho)}</strong>.<br/>Tổng tiền: <strong class="text-primary">${fmtVnd(res.data?.tongTien || 0)}</strong>`,
+          html: `Đơn hàng <strong>#${esc(res.data?.maDonHang || "")}</strong> đã được lưu vào Database và trừ tồn kho chi nhánh <strong>${esc(res.data?.makho || MaKho)}</strong>.<br/>Phân loại khách: <strong>${esc(custTypeLabel)}</strong> (${esc(res.data?.maKH || "")})<br/>Tổng tiền: <strong class="text-primary">${fmtVnd(res.data?.tongTien || 0)}</strong>${mailNote}`,
           confirmButtonColor: "#2563eb",
         });
 
@@ -539,8 +580,10 @@ export function initAiOrderScanner(onOrderCreated) {
         scannedRows = [];
         if (custNameInput) custNameInput.value = "";
         if (custPhoneInput) custPhoneInput.value = "";
+        if (custEmailInput) custEmailInput.value = "";
         if (custAddrInput) custAddrInput.value = "";
         if (custNoteInput) custNoteInput.value = "";
+        setCustomerBadge(null);
         setBanner("", "");
 
         if (typeof onOrderCreated === "function") onOrderCreated();

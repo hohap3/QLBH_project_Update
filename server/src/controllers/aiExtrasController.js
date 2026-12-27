@@ -3,6 +3,112 @@ const crypto = require("crypto");
 const { poolPromise } = require("../config/database");
 const WarehouseModel = require("../models/warehouseModel");
 
+function normalizePhone(raw = "") {
+  let digits = String(raw || "").replace(/[^0-9]/g, "");
+  if (digits.startsWith("84") && digits.length >= 11) {
+    digits = "0" + digits.slice(2);
+  }
+  return digits;
+}
+
+function normalizeEmail(raw = "") {
+  const clean = String(raw || "").trim().toLowerCase();
+  if (!clean) return "";
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean) ? clean : "";
+}
+
+async function lookupCustomerMatch(pool, { phone = "", email = "" } = {}) {
+  const normPhone = normalizePhone(phone);
+  const normEmail = normalizeEmail(email);
+
+  if (!normPhone && !normEmail) {
+    return {
+      type: "NEW_GUEST",
+      label: "Khách vãng lai mới",
+      maKH: null,
+      maND: null,
+      hoTen: "",
+      sdt: "",
+      email: "",
+      diaChi: "",
+    };
+  }
+
+  // Ưu tiên 1: Khớp tài khoản thành viên trong nguoidung (hoặc khachhang đã liên kết mand)
+  const memberRes = await pool.query(
+    `SELECT nd.mand, kh.makh,
+            COALESCE(kh.hoten, nd.hoten) AS hoten,
+            COALESCE(kh.sdt, nd.sdt) AS sdt,
+            COALESCE(nd.email, kh.email) AS email,
+            COALESCE(kh.diachi, '') AS diachi
+     FROM nguoidung nd
+     LEFT JOIN khachhang kh ON kh.mand = nd.mand
+     WHERE ($1 <> '' AND (LOWER(COALESCE(nd.email, '')) = $1 OR LOWER(COALESCE(kh.email, '')) = $1))
+        OR ($2 <> '' AND (
+             REGEXP_REPLACE(COALESCE(nd.sdt, ''), '[^0-9]', '', 'g') = $2
+             OR REGEXP_REPLACE(COALESCE(kh.sdt, ''), '[^0-9]', '', 'g') = $2
+           ))
+     ORDER BY CASE WHEN LOWER(COALESCE(nd.email, '')) = $1 AND $1 <> '' THEN 0 ELSE 1 END,
+              nd.ngaytao ASC NULLS LAST
+     LIMIT 1`,
+    [normEmail, normPhone],
+  );
+
+  if (memberRes.rows && memberRes.rows.length > 0) {
+    const m = memberRes.rows[0];
+    return {
+      type: "MEMBER",
+      label: "Thành viên đã có tài khoản",
+      maKH: m.makh || null,
+      maND: m.mand,
+      hoTen: m.hoten || "",
+      sdt: m.sdt || "",
+      email: m.email || "",
+      diaChi: m.diachi || "",
+    };
+  }
+
+  // Ưu tiên 2: Khớp khách vãng lai cũ trong khachhang (mand IS NULL)
+  const guestRes = await pool.query(
+    `SELECT makh, hoten, sdt, email, diachi
+     FROM khachhang
+     WHERE mand IS NULL
+       AND (
+         ($1 <> '' AND LOWER(COALESCE(email, '')) = $1)
+         OR ($2 <> '' AND REGEXP_REPLACE(COALESCE(sdt, ''), '[^0-9]', '', 'g') = $2)
+       )
+     ORDER BY ngaytao DESC NULLS LAST
+     LIMIT 1`,
+    [normEmail, normPhone],
+  );
+
+  if (guestRes.rows && guestRes.rows.length > 0) {
+    const g = guestRes.rows[0];
+    return {
+      type: "RETURNING_GUEST",
+      label: "Khách vãng lai đã từng mua",
+      maKH: g.makh,
+      maND: null,
+      hoTen: g.hoten || "",
+      sdt: g.sdt || "",
+      email: g.email || "",
+      diaChi: g.diachi || "",
+    };
+  }
+
+  // Ưu tiên 3: Khách vãng lai mới hoàn toàn
+  return {
+    type: "NEW_GUEST",
+    label: "Khách vãng lai mới",
+    maKH: null,
+    maND: null,
+    hoTen: "",
+    sdt: "",
+    email: "",
+    diaChi: "",
+  };
+}
+
 function normalizeVi(str = "") {
   return String(str)
     .toLowerCase()
@@ -1477,7 +1583,7 @@ DANH MỤC SẢN PHẨM THẬT TRONG KHO HP STORE:
 ${catalogText}
 
 Yêu cầu bắt buộc:
-1. Trích xuất thông tin khách hàng (nếu có trong ảnh): tên, số điện thoại, địa chỉ, ghi chú.
+1. Trích xuất thông tin khách hàng (nếu có trong ảnh): tên, số điện thoại, email (nếu có, không có để ""), địa chỉ, ghi chú.
 2. Trích xuất từng dòng sản phẩm và số lượng. Nếu tên trên giấy viết tắt (VD: "ip15 pm", "sac belkin", "tai nghe apple", "s24u", "mb m3"), hãy ánh xạ sang đúng mã "maSP" trong danh mục ở trên!
 3. Nếu một dòng sản phẩm không khớp sản phẩm nào trong kho, để "maSP": "" và giữ nguyên "rawText".
 4. Nếu ảnh KHÔNG PHẢI đơn hàng / danh sách mua hàng, đặt "isOrderImage": false.
@@ -1488,6 +1594,7 @@ CHỈ trả về JSON thuần (KHÔNG bọc markdown \`\`\`), đúng cấu trúc
   "customer": {
     "name": "",
     "phone": "",
+    "email": "",
     "address": "",
     "note": ""
   },
@@ -1574,16 +1681,29 @@ CHỈ trả về JSON thuần (KHÔNG bọc markdown \`\`\`), đúng cấu trúc
         }
       }
 
+      const rawCustName = String(parsed?.customer?.name || "").trim();
+      const rawCustPhone = String(parsed?.customer?.phone || "").trim();
+      const rawCustEmail = normalizeEmail(parsed?.customer?.email || "");
+      const rawCustAddr = String(parsed?.customer?.address || "").trim();
+      const rawCustNote = String(parsed?.customer?.note || "").trim();
+
+      const customerMatch = await lookupCustomerMatch(pool, {
+        phone: rawCustPhone,
+        email: rawCustEmail,
+      });
+
       return res.status(200).json({
         success: true,
         data: {
           isOrderImage: true,
           customer: {
-            name: String(parsed?.customer?.name || "").trim(),
-            phone: String(parsed?.customer?.phone || "").trim(),
-            address: String(parsed?.customer?.address || "").trim(),
-            note: String(parsed?.customer?.note || "").trim(),
+            name: rawCustName || customerMatch.hoTen || "",
+            phone: rawCustPhone || customerMatch.sdt || "",
+            email: rawCustEmail || customerMatch.email || "",
+            address: rawCustAddr || customerMatch.diaChi || "",
+            note: rawCustNote,
           },
+          customerMatch,
           items: normalizedItems,
           catalog,
           source: `gemini:${gem.model}`,
@@ -1784,12 +1904,15 @@ CHỈ trả về JSON thuần (KHÔNG bọc markdown \`\`\`), đúng cấu trúc
   },
 };
 
-// Export helper nội bộ phục vụ kiểm thử đơn vị
+// Export helper nội bộ phục vụ kiểm thử đơn vị & đối chiếu khách hàng
 aiExtrasController._helpers = {
   scoreComboCandidate,
   matchProductByText,
   detectBrandEcosystem,
   isExclusiveAccessoryForOtherBrand,
+  normalizePhone,
+  normalizeEmail,
+  lookupCustomerMatch,
 };
 
 module.exports = aiExtrasController;
